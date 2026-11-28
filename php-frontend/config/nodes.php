@@ -65,3 +65,127 @@ if (!function_exists('smartairnet_get_active_node_config')) {
         return smartairnet_get_node_config($activeId);
     }
 }
+
+if (!function_exists('smartairnet_calc_visibility_km')) {
+    /**
+     * Koschmieder atmospheric visibility estimate (km) for clear-to-hazy conditions.
+     * Note: Overestimates visibility during active rain or dense fog.
+     * Returns null if any of the five required parameters is missing or invalid.
+     */
+    function smartairnet_calc_visibility_km($pm25, $pm10, $humidity, $no2, $pressure): ?float {
+        $inputs = [$pm25, $pm10, $humidity, $no2, $pressure];
+        foreach ($inputs as $v) {
+            if ($v === null || $v === '' || is_bool($v) || !is_numeric($v)) {
+                return null;
+            }
+        }
+        $p25  = (float)$pm25;
+        $p10  = (float)$pm10;
+        $hum  = (float)$humidity;
+        $n2   = (float)$no2;
+        $pr   = (float)$pressure;
+        if ($pr <= 0) {
+            return null;
+        }
+        $cappedHum    = min($hum, 95.0);
+        $humTermDenom = 1.0 - ($cappedHum / 100.0);
+        if ($humTermDenom <= 0.0) {
+            return null;
+        }
+        $coarseDust = max(0.0, $p10 - $p25);
+        $betaExt =
+            0.0114 * ($pr / 1013.25) +
+            0.0035 * (1.0 / $humTermDenom) * $p25 +
+            0.0006 * $coarseDust +
+            0.000175 * $n2;
+        if (!is_finite($betaExt) || $betaExt <= 0.0) {
+            return null;
+        }
+        $visKm = 3.912 / $betaExt;
+        return (is_finite($visKm) && $visKm > 0.0) ? $visKm : null;
+    }
+}
+
+if (!function_exists('smartairnet_visibility_status')) {
+    function smartairnet_visibility_status(?float $visKm): array {
+        if ($visKm === null || !is_finite($visKm)) {
+            return ['label' => 'Awaiting data', 'pct' => 50];
+        }
+        if ($visKm >= 10.0) {
+            $label = 'Clear';
+        } elseif ($visKm >= 5.0) {
+            $label = 'Good';
+        } elseif ($visKm >= 2.0) {
+            $label = 'Moderate Haze';
+        } else {
+            $label = 'Poor';
+        }
+        $pct = max(5, min(95, (int)round(($visKm / 25.0) * 100)));
+        return ['label' => $label, 'pct' => $pct];
+    }
+}
+
+if (!function_exists('smartairnet_resolve_weather_row_visibility')) {
+    function smartairnet_resolve_weather_row_visibility(
+        array $row,
+        array $aqiHist = [],
+        array $otherWeatherHist = [],
+        bool $allowOtherWeatherFallback = true,
+        int $maxMatchDiffSec = 7200
+    ): ?float {
+        $extractNum = function ($obj, array $keys) {
+            if (!is_array($obj)) return null;
+            foreach ($keys as $k) {
+                if (isset($obj[$k]) && $obj[$k] !== '' && !is_bool($obj[$k]) && is_numeric($obj[$k])) {
+                    return (float)$obj[$k];
+                }
+            }
+            return null;
+        };
+
+        $tsRaw = $row['timestamp'] ?? ($row['created_at'] ?? null);
+        $rowEpoch = $tsRaw ? @strtotime((string)$tsRaw) : 0;
+
+        $findNearest = function (array $list) use ($rowEpoch, $maxMatchDiffSec): ?array {
+            if (empty($list) || !$rowEpoch) return null;
+            $best = null;
+            $bestDiff = PHP_INT_MAX;
+            foreach ($list as $item) {
+                if (!is_array($item)) continue;
+                $its = $item['timestamp'] ?? ($item['created_at'] ?? null);
+                $iep = $its ? @strtotime((string)$its) : 0;
+                if (!$iep) continue;
+                $diff = abs($rowEpoch - $iep);
+                if ($diff <= $maxMatchDiffSec && $diff < $bestDiff) {
+                    $bestDiff = $diff;
+                    $best = $item;
+                }
+            }
+            return $best;
+        };
+
+        $nearAqi = $findNearest($aqiHist);
+
+        $pm25 = $extractNum($row, ['pm2_5', 'pm25', 'pm2.5']) ?? $extractNum($nearAqi, ['pm2_5', 'pm25', 'pm2.5']);
+        $pm10 = $extractNum($row, ['pm10']) ?? $extractNum($nearAqi, ['pm10']);
+        $no2  = $extractNum($row, ['no2'])  ?? $extractNum($nearAqi, ['no2']);
+
+        // Never treat soil_humidity / soil_moisture as ambient relative humidity
+        $rowHum = null;
+        if (isset($row['humidity']) && is_numeric($row['humidity'])) {
+            $isSoilCopy = isset($row['soil_humidity']) && is_numeric($row['soil_humidity']) && ((float)$row['humidity'] === (float)$row['soil_humidity']);
+            if (!$isSoilCopy) {
+                $rowHum = (float)$row['humidity'];
+            }
+        }
+        $humidity = $rowHum ?? $extractNum($nearAqi, ['humidity']);
+
+        $pressure = $extractNum($row, ['pressure', 'barometric_pressure']);
+        if ($pressure === null && $allowOtherWeatherFallback) {
+            $nearOther = $findNearest($otherWeatherHist);
+            $pressure = $extractNum($nearOther, ['pressure', 'barometric_pressure']);
+        }
+
+        return smartairnet_calc_visibility_km($pm25, $pm10, $humidity, $no2, $pressure);
+    }
+}

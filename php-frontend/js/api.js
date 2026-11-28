@@ -1052,6 +1052,165 @@ window.resolveRainHold1h = function(nodeId, w, bulkData) {
     };
 };
 
+/**
+ * Koschmieder atmospheric visibility estimate (km) for clear-to-hazy conditions.
+ * Note: Overestimates visibility during active rain or dense fog.
+ * Returns null if any of the five required parameters is missing or invalid.
+ */
+function calcKoschmiederVisibilityKm(pm25, pm10, humidity, no2, pressure) {
+    const toNum = (v) => {
+        if (v === null || v === undefined || typeof v === 'boolean') return NaN;
+        const s = String(v).trim();
+        if (s === '' || s === '--') return NaN;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : NaN;
+    };
+    const p25 = toNum(pm25);
+    const p10 = toNum(pm10);
+    const hum = toNum(humidity);
+    const n2  = toNum(no2);
+    const pr  = toNum(pressure);
+    if ([p25, p10, hum, n2, pr].some(Number.isNaN) || pr <= 0) {
+        return null;
+    }
+    const cappedHum = Math.min(hum, 95);
+    const humTermDenom = 1 - (cappedHum / 100);
+    if (humTermDenom <= 0) {
+        return null;
+    }
+    const coarseDust = Math.max(0, p10 - p25);
+    const betaExt =
+        0.0114 * (pr / 1013.25) +
+        0.0035 * (1 / humTermDenom) * p25 +
+        0.0006 * coarseDust +
+        0.000175 * n2;
+    if (!Number.isFinite(betaExt) || betaExt <= 0) {
+        return null;
+    }
+    const visKm = 3.912 / betaExt;
+    return Number.isFinite(visKm) && visKm > 0 ? visKm : null;
+}
+window.calcKoschmiederVisibilityKm = calcKoschmiederVisibilityKm;
+
+function getVisibilityStatusMeta(visKm) {
+    if (visKm === null || visKm === undefined || !Number.isFinite(Number(visKm))) {
+        return { label: 'Awaiting data', pct: 50 };
+    }
+    const v = Number(visKm);
+    let label = 'Poor';
+    if (v >= 10) label = 'Clear';
+    else if (v >= 5) label = 'Good';
+    else if (v >= 2) label = 'Moderate Haze';
+    const pct = Math.max(5, Math.min(95, Math.round((v / 25) * 100)));
+    return { label, pct };
+}
+window.getVisibilityStatusMeta = getVisibilityStatusMeta;
+
+function resolveWeatherRowVisibilityKm(row, opts = {}) {
+    if (!row || typeof row !== 'object') return null;
+    const {
+        aqiHist = [],
+        otherWeatherHist = [],
+        allowOtherWeatherFallback = true,
+        maxMatchDiffMs = 7200000
+    } = opts;
+
+    const pickNum = (obj, keys) => {
+        if (!obj || typeof obj !== 'object') return null;
+        for (const k of keys) {
+            const v = obj[k];
+            if (v !== null && v !== undefined && typeof v !== 'boolean') {
+                const s = String(v).trim();
+                if (s !== '' && s !== '--') {
+                    const n = Number(s);
+                    if (Number.isFinite(n)) return n;
+                }
+            }
+        }
+        return null;
+    };
+
+    const parseMs = (item) => {
+        if (!item) return 0;
+        const ts = item.timestamp || item.created_at;
+        if (!ts) return 0;
+        const d = (typeof safeParseDate === 'function') ? safeParseDate(parseToIstIso(ts)) : new Date(ts);
+        return (d && !isNaN(d.getTime())) ? d.getTime() : 0;
+    };
+
+    const rowMs = parseMs(row);
+    const findNearest = (list) => {
+        if (!Array.isArray(list) || list.length === 0 || !rowMs) return null;
+        let best = null;
+        let bestDiff = Infinity;
+        for (const item of list) {
+            const ims = parseMs(item);
+            if (!ims) continue;
+            const diff = Math.abs(rowMs - ims);
+            if (diff <= maxMatchDiffMs && diff < bestDiff) {
+                bestDiff = diff;
+                best = item;
+            }
+        }
+        return best;
+    };
+
+    const nearAqi = findNearest(aqiHist);
+    const pm25 = pickNum(row, ['pm2_5', 'pm25', 'pm2.5']) ?? pickNum(nearAqi, ['pm2_5', 'pm25', 'pm2.5']);
+    const pm10 = pickNum(row, ['pm10']) ?? pickNum(nearAqi, ['pm10']);
+    const no2  = pickNum(row, ['no2'])  ?? pickNum(nearAqi, ['no2']);
+
+    let rowHum = null;
+    const rawRowHum = pickNum(row, ['humidity']);
+    if (rawRowHum !== null) {
+        const rawSoilHum = pickNum(row, ['soil_humidity']);
+        if (rawSoilHum === null || rawRowHum !== rawSoilHum) {
+            rowHum = rawRowHum;
+        }
+    }
+    const humidity = rowHum ?? pickNum(nearAqi, ['humidity']);
+
+    let pressure = pickNum(row, ['pressure', 'barometric_pressure']);
+    if (pressure === null && allowOtherWeatherFallback) {
+        const nearOther = findNearest(otherWeatherHist);
+        pressure = pickNum(nearOther, ['pressure', 'barometric_pressure']);
+    }
+
+    return calcKoschmiederVisibilityKm(pm25, pm10, humidity, no2, pressure);
+}
+window.resolveWeatherRowVisibilityKm = resolveWeatherRowVisibilityKm;
+
+function updateVisibilityCardUI(aqiData, w, bulkData, isNode2 = false) {
+    const valEl = document.getElementById('card-visibility-val');
+    const noteEl = document.getElementById('visibility-note-status');
+    const dotEl = document.getElementById('visibility-slider-dot');
+    if (!valEl && !noteEl && !dotEl) return;
+
+    let visKm = null;
+    if (aqiData && w) {
+        const pm25 = aqiData.pm2_5 ?? aqiData.pm25 ?? aqiData['pm2.5'];
+        const pm10 = aqiData.pm10;
+        const no2  = aqiData.no2;
+        const wHum = (w.humidity != null && (w.soil_humidity == null || Number(w.humidity) !== Number(w.soil_humidity)))
+            ? w.humidity
+            : null;
+        const hum = isNode2
+            ? ((aqiData.humidity != null && aqiData.humidity !== '') ? aqiData.humidity : wHum)
+            : (wHum !== null ? wHum : aqiData.humidity);
+        const press = w.pressure ?? w.barometric_pressure ?? (bulkData && bulkData.other_weather ? (bulkData.other_weather.pressure ?? bulkData.other_weather.barometric_pressure) : null);
+        visKm = calcKoschmiederVisibilityKm(pm25, pm10, hum, no2, press);
+    }
+
+    const meta = getVisibilityStatusMeta(visKm);
+    if (valEl) valEl.innerText = (visKm !== null && Number.isFinite(visKm)) ? `${visKm.toFixed(1)} km` : '--';
+    if (noteEl) noteEl.innerText = meta.label;
+    if (dotEl) {
+        dotEl.style.display = '';
+        dotEl.style.left = `${meta.pct}%`;
+    }
+}
+window.updateVisibilityCardUI = updateVisibilityCardUI;
+
 // Ensure initial sync and icons
 document.addEventListener("DOMContentLoaded", () => {
     if (typeof lucide !== 'undefined') {

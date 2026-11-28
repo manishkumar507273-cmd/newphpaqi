@@ -572,6 +572,25 @@ $init_weather_time_str = $init_weather_epoch > 0
     ? ((time() - $init_weather_epoch) >= 86400 ? date('j M, h:i A', $init_weather_epoch) : date('h:i A', $init_weather_epoch)) 
     : '--';
 
+// Atmospheric Visibility (Koschmieder Equation) — returns '--' if any of the 5 parameters is missing
+$vis_aqi_src   = $init_bulk['aqi'] ?? [];
+$vis_w_src     = $w_d ?? ($init_bulk['weather'] ?? []);
+$vis_other_src = $init_bulk['other_weather'] ?? [];
+$vis_pm25  = $vis_aqi_src['pm2_5'] ?? ($vis_aqi_src['pm25'] ?? ($vis_aqi_src['pm2.5'] ?? null));
+$vis_pm10  = $vis_aqi_src['pm10'] ?? null;
+$vis_no2   = $vis_aqi_src['no2'] ?? null;
+$vis_hum   = $vis_w_src['humidity'] ?? ($vis_aqi_src['humidity'] ?? null);
+$vis_press = $vis_w_src['pressure'] ?? ($vis_w_src['barometric_pressure'] ?? ($vis_other_src['pressure'] ?? ($vis_other_src['barometric_pressure'] ?? null)));
+$init_vis_km = function_exists('smartairnet_calc_visibility_km')
+    ? smartairnet_calc_visibility_km($vis_pm25, $vis_pm10, $vis_hum, $vis_no2, $vis_press)
+    : null;
+$init_vis_meta = function_exists('smartairnet_visibility_status')
+    ? smartairnet_visibility_status($init_vis_km)
+    : ['label' => 'Awaiting data', 'pct' => 50];
+$init_visibility_display = ($init_vis_km !== null) ? number_format($init_vis_km, 1) . ' km' : '--';
+$init_visibility_note    = $init_vis_meta['label'];
+$init_visibility_pct     = $init_vis_meta['pct'];
+
 $init_soil_time_str = $init_weather_time_str;
 $init_latest_epoch = max($init_aqi_epoch, $init_weather_epoch);
 $init_time_str = $init_latest_epoch > 0 ? date('h:i A', $init_latest_epoch) : 'Live Stream';
@@ -1296,12 +1315,21 @@ $init_border_colors = [
 }
 .weather-row-3col {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
   width: 100%;
+}
+@media (max-width: 1120px) {
+  .weather-row-3col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .weather-card-solar {
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.20) 0%, rgba(180, 83, 9, 0.30) 100%),
+              linear-gradient(135deg, rgba(62, 75, 88, 0.90) 0%, rgba(40, 50, 62, 0.94) 100%) !important;
+}
+.weather-card-visibility {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18) 0%, rgba(14, 116, 144, 0.28) 100%),
               linear-gradient(135deg, rgba(62, 75, 88, 0.90) 0%, rgba(40, 50, 62, 0.94) 100%) !important;
 }
 @keyframes solarRaysSpin {
@@ -1524,7 +1552,7 @@ $init_border_colors = [
     gap: 12px !important;
   }
   .weather-row-3col {
-    grid-template-columns: repeat(3, 1fr) !important;
+    grid-template-columns: repeat(2, 1fr) !important;
     gap: 12px !important;
   }
   .weather-card-dark {
@@ -1686,7 +1714,7 @@ $init_border_colors = [
     line-height: 1.1 !important;
   }
 
-  /* LINE 4: Pressure, UV Radiation, Solar Radiation */
+  /* LINE 4: Pressure, UV Radiation, Solar Radiation, Visibility */
   .weather-row-3col {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -1694,8 +1722,10 @@ $init_border_colors = [
     width: 100% !important;
     box-sizing: border-box !important;
   }
-  .weather-card-solar {
-    grid-column: span 2 !important;
+  .weather-solar-icon-wrap,
+  .weather-visibility-icon-wrap {
+    width: 38px !important;
+    height: 38px !important;
   }
 
   .weather-card-dark {
@@ -3513,6 +3543,43 @@ body.soil-backdrop-active header {
             Solar flux: <span id="solar-note-val" style="color: #fde047; font-weight: 600;"><?= $init_weather_solar_note ?></span>
           </div>
         </div>
+
+        <!-- Card 4D: Atmospheric Visibility (Koschmieder Estimate) -->
+        <div class="weather-card-dark weather-card-visibility" style="display: flex; flex-direction: column; justify-content: space-between; min-height: 140px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+            <div class="weather-visibility-icon-wrap" style="width: 52px; height: 52px; flex-shrink: 0;">
+              <svg viewBox="0 0 64 64" style="width: 100%; height: 100%; overflow: visible;">
+                <defs>
+                  <linearGradient id="visEyeGradN1" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#38bdf8" />
+                    <stop offset="100%" stop-color="#34d399" />
+                  </linearGradient>
+                </defs>
+                <path d="M8 32 C16 18 48 18 56 32 C48 46 16 46 8 32 Z" fill="rgba(56, 189, 248, 0.14)" stroke="url(#visEyeGradN1)" stroke-width="2.4" stroke-linejoin="round" />
+                <circle cx="32" cy="32" r="8" fill="none" stroke="#7dd3fc" stroke-width="2.2" />
+                <circle cx="32" cy="32" r="3.4" fill="#ffffff" />
+                <line x1="12" y1="50" x2="52" y2="50" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 3" opacity="0.7" />
+                <line x1="18" y1="55" x2="46" y2="55" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" opacity="0.55" />
+              </svg>
+            </div>
+            <div style="text-align: right;">
+              <div class="weather-metric-label" style="font-size: 13px; font-weight: 500; color: #cbd5e1; margin-bottom: 2px;">
+                Visibility
+              </div>
+              <div id="card-visibility-val" class="weather-card-number" style="font-family: var(--font-sans); font-size: 26px; font-weight: 800; color: #ffffff; line-height: 1.1; letter-spacing: -0.02em;">
+                <?= $init_visibility_display ?>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top: 10px; width: 100%;">
+            <div class="live-slider-track" style="height: 5px; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef4444 0%, #f59e0b 30%, #38bdf8 65%, #22c55e 100%); position: relative;">
+              <div id="visibility-slider-dot" style="position: absolute; top: 50%; left: <?= $init_visibility_pct ?>%; transform: translate(-50%, -50%); width: 12px; height: 12px; border-radius: 50%; background: #ffffff; border: 2px solid #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.95); transition: left 1s ease-in-out;"></div>
+            </div>
+          </div>
+          <div class="weather-metric-note" style="margin-top: 10px; font-size: 11.5px; color: #cbd5e1; line-height: 1.35; font-weight: 400;">
+            <span id="visibility-note-status" style="color: #7dd3fc; font-weight: 600;"><?= htmlspecialchars($init_visibility_note) ?></span> · Clear-to-hazy est. (overestimates in rain or dense fog)
+          </div>
+        </div>
       </div>
 
     </div>
@@ -3530,12 +3597,14 @@ body.soil-backdrop-active header {
       #n1-weather-records-table.mode-other th:nth-child(8),
       #n1-weather-records-table.mode-other th:nth-child(9),
       #n1-weather-records-table.mode-other th:nth-child(10),
+      #n1-weather-records-table.mode-other th:nth-child(11),
       #n1-weather-records-table.mode-other td:nth-child(2),
       #n1-weather-records-table.mode-other td:nth-child(3),
       #n1-weather-records-table.mode-other td:nth-child(7),
       #n1-weather-records-table.mode-other td:nth-child(8),
       #n1-weather-records-table.mode-other td:nth-child(9),
-      #n1-weather-records-table.mode-other td:nth-child(10) { display: none !important; }
+      #n1-weather-records-table.mode-other td:nth-child(10),
+      #n1-weather-records-table.mode-other td:nth-child(11) { display: none !important; }
       #n1-weather-records-table.mode-other { min-width: 0 !important; width: 100% !important; }
       @media (max-width: 640px) {
         #n1-weather-records-table.mode-other th,
@@ -3601,7 +3670,7 @@ body.soil-backdrop-active header {
         </div>
 
         <div style="overflow-x: auto; max-height: 420px; -webkit-overflow-scrolling: touch;">
-          <table id="n1-weather-records-table" class="mode-weather" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; font-family: var(--font-sans); min-width: 640px;">
+          <table id="n1-weather-records-table" class="mode-weather" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; font-family: var(--font-sans); min-width: 740px;">
             <thead style="position: sticky; top: 0; z-index: 1; background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255, 255, 255, 0.14);">
               <tr>
                 <th style="padding: 12px 14px; font-weight: 700; color: #cbd5e1; font-size: 12px; white-space: nowrap;">Timestamp (IST)</th>
@@ -3614,9 +3683,14 @@ body.soil-backdrop-active header {
                 <th style="padding: 12px 14px; font-weight: 700; color: #2dd4bf; font-size: 12px; white-space: nowrap;">Wind Gust</th>
                 <th style="padding: 12px 14px; font-weight: 700; color: #cbd5e1; font-size: 12px; white-space: nowrap;">Wind Dir</th>
                 <th style="padding: 12px 14px; font-weight: 700; color: #60a5fa; font-size: 12px; white-space: nowrap;">Rain (mm)</th>
+                <th style="padding: 12px 14px; font-weight: 700; color: #22d3ee; font-size: 12px; white-space: nowrap;">Visibility (km)</th>
               </tr>
             </thead>
             <tbody id="weather-tbody">
+              <?php
+                $n1_aqi_hist = (!empty($init_bulk['aqi_history']) && is_array($init_bulk['aqi_history'])) ? $init_bulk['aqi_history'] : (!empty($init_bulk['aqi']) ? [$init_bulk['aqi']] : []);
+                $n1_other_hist = (!empty($init_bulk['other_weather_history']) && is_array($init_bulk['other_weather_history'])) ? $init_bulk['other_weather_history'] : (!empty($init_bulk['other_weather']) ? [$init_bulk['other_weather']] : []);
+              ?>
               <?php if (!empty($init_weather_history) && is_array($init_weather_history)): ?>
                 <?php foreach ($init_weather_history as $i => $row): 
                   $tsRaw = $row['timestamp'] ?? ($row['created_at'] ?? null);
@@ -3640,6 +3714,10 @@ body.soil-backdrop-active header {
                   $rGust = isset($row['wind_gust']) && is_numeric($row['wind_gust']) ? number_format((float)$row['wind_gust'], 1) . ' km/h' : '--';
                   $rDir = (isset($row['wind_direction']) && $row['wind_direction'] !== '') ? (smartairnet_parse_wind_direction($row['wind_direction'])['display'] ?? (string)$row['wind_direction']) : '--';
                   $rRain = isset($row['rain_gauge']) && is_numeric($row['rain_gauge']) ? number_format((float)$row['rain_gauge'], 1) . ' mm' : '--';
+                  $rVisKm = (is_array($row) && function_exists('smartairnet_resolve_weather_row_visibility'))
+                      ? smartairnet_resolve_weather_row_visibility($row, $n1_aqi_hist, $n1_other_hist, true)
+                      : null;
+                  $rVis = ($rVisKm !== null) ? number_format($rVisKm, 1) . ' km' : '--';
                   $rowBg = ($i % 2 === 0) ? 'rgba(30, 41, 59, 0.40)' : 'rgba(15, 23, 42, 0.40)';
                 ?>
                   <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); background-color: <?= $rowBg ?>;">
@@ -3653,11 +3731,12 @@ body.soil-backdrop-active header {
                     <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #2dd4bf; white-space: nowrap;"><?= $rGust ?></td>
                     <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #cbd5e1; white-space: nowrap;"><?= htmlspecialchars($rDir) ?></td>
                     <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #60a5fa; white-space: nowrap;"><?= $rRain ?></td>
+                    <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #22d3ee; white-space: nowrap;"><?= $rVis ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="10" style="padding: 40px; text-align: center; color: #94a3b8;">
+                  <td colspan="11" style="padding: 40px; text-align: center; color: #94a3b8;">
                     Currently in standby mode. Telemetry stream will populate when records arrive.
                   </td>
                 </tr>
@@ -3680,12 +3759,12 @@ body.soil-backdrop-active header {
                     <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f472b6; white-space: nowrap;"><?= $oPress ?></td>
                     <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #fb7185; white-space: nowrap;"><?= $oUv ?></td>
                     <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f59e0b; white-space: nowrap;"><?= $oSolar ?></td>
-                    <td></td><td></td><td></td><td></td>
+                    <td></td><td></td><td></td><td></td><td></td>
                   </tr>
                 <?php endforeach; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="10" style="padding: 40px; text-align: center; color: #94a3b8;">
+                  <td colspan="11" style="padding: 40px; text-align: center; color: #94a3b8;">
                     No Node 2 Pressure / UV / Solar telemetry found.
                   </td>
                 </tr>
@@ -4924,10 +5003,16 @@ function renderWeatherLiveTable(hist) {
         if (tbodyWeather.children.length > 1 || (tbodyWeather.children.length === 1 && !tbodyWeather.innerText.includes('mode') && !tbodyWeather.innerText.includes('Loading'))) {
             return;
         }
-        tbodyWeather.innerHTML = '<tr><td colspan="10" style="padding: 40px; text-align: center; color: #94a3b8;">No live weather telemetry found.</td></tr>';
+        tbodyWeather.innerHTML = '<tr><td colspan="11" style="padding: 40px; text-align: center; color: #94a3b8;">No live weather telemetry found.</td></tr>';
         return;
     }
     let temps = [];
+    const aqiStreamN1 = (window.__liveDataStream && Array.isArray(window.__liveDataStream))
+        ? window.__liveDataStream
+        : ((window.INITIAL_DATA && Array.isArray(window.INITIAL_DATA.aqi_history)) ? window.INITIAL_DATA.aqi_history : []);
+    const otherWeatherStreamN1 = (window.otherWeatherHistory && Array.isArray(window.otherWeatherHistory))
+        ? window.otherWeatherHistory
+        : ((window.INITIAL_DATA && Array.isArray(window.INITIAL_DATA.other_weather_history)) ? window.INITIAL_DATA.other_weather_history : []);
     tbodyWeather.innerHTML = history.map((row, i) => {
         const timeStr = typeof formatStreamTimestamp === 'function' ? formatStreamTimestamp(row) : (row.timestamp || '--');
         const rawTemp = (row.temperature != null && !isNaN(Number(row.temperature))) 
@@ -4952,6 +5037,10 @@ function renderWeatherLiveTable(hist) {
         const gust = (row.wind_gust != null && !isNaN(Number(row.wind_gust))) ? `${Number(row.wind_gust).toFixed(1)} km/h` : '--';
         const dir = (row.wind_direction != null && row.wind_direction !== '') ? (typeof getCompassDir === 'function' ? getCompassDir(row.wind_direction) : row.wind_direction) : '--';
         const rain = (row.rain_gauge != null && !isNaN(Number(row.rain_gauge))) ? `${Number(row.rain_gauge).toFixed(1)} mm` : '--';
+        const visKm = (typeof window.resolveWeatherRowVisibilityKm === 'function')
+            ? window.resolveWeatherRowVisibilityKm(row, { aqiHist: aqiStreamN1, otherWeatherHist: otherWeatherStreamN1, allowOtherWeatherFallback: true })
+            : null;
+        const visStr = (visKm !== null && Number.isFinite(visKm)) ? `${visKm.toFixed(1)} km` : '--';
 
         if (rawTemp != null) {
             temps.push(Number(rawTemp));
@@ -4969,6 +5058,7 @@ function renderWeatherLiveTable(hist) {
           <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #2dd4bf; white-space: nowrap;">${gust}</td>
           <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #cbd5e1; white-space: nowrap;">${dir}</td>
           <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #60a5fa; white-space: nowrap;">${rain}</td>
+          <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #22d3ee; white-space: nowrap;">${visStr}</td>
         </tr>`;
     }).join('');
 
@@ -5912,6 +6002,16 @@ async function refreshDashboard(forceNetwork = false) {
         }
         
         // WEATHER & SOIL TABLES
+        if (historyData && historyData.length > 0) {
+            liveDataStream = historyData;
+            window.__liveDataStream = historyData;
+        }
+        if (bulkData && Array.isArray(bulkData.other_weather_history)) {
+            window.otherWeatherHistory = bulkData.other_weather_history;
+        }
+        if (typeof window.updateVisibilityCardUI === 'function') {
+            window.updateVisibilityCardUI(aqiData, weatherData, bulkData, false);
+        }
         let wMinFormatted = '--';
         let wMaxFormatted = '--';
         // Render Weather & Soil Live Tables
@@ -6144,7 +6244,7 @@ async function refreshDashboard(forceNetwork = false) {
             if (oBody) {
                 const oHist = bulkData.other_weather_history;
                 if (oHist.length === 0) {
-                    oBody.innerHTML = '<tr><td colspan="10" style="padding: 40px; text-align: center; color: #94a3b8;">No Node 2 Pressure / UV / Solar telemetry found.</td></tr>';
+                    oBody.innerHTML = '<tr><td colspan="11" style="padding: 40px; text-align: center; color: #94a3b8;">No Node 2 Pressure / UV / Solar telemetry found.</td></tr>';
                 } else {
                     oBody.innerHTML = oHist.map((orow, idx) => {
                         const dt = (typeof safeParseDate === 'function') ? safeParseDate(orow.timestamp || orow.created_at) : new Date(orow.timestamp || orow.created_at);
@@ -6161,7 +6261,7 @@ async function refreshDashboard(forceNetwork = false) {
                             <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f472b6; white-space: nowrap;">${oPress}</td>
                             <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #fb7185; white-space: nowrap;">${oUv}</td>
                             <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f59e0b; white-space: nowrap;">${oSolar}</td>
-                            <td></td><td></td><td></td><td></td>
+                            <td></td><td></td><td></td><td></td><td></td>
                         </tr>`;
                     }).join('');
                 }

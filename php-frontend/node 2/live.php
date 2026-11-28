@@ -3662,18 +3662,42 @@ body.soil-backdrop-active header {
     <!-- 4 Soil Frosted Glass KPI Cards (2 Columns in Mobile View) -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
 
-      <!-- Card 1: Soil Moisture / Humidity -->
-      <?php $soilHumOffset = round(150.8 * (1 - ($soil_hum_pct / 100)), 1); ?>
+      <!-- Card 1: Soil Moisture (Subsurface Hydration Vessel + Sprout) -->
+      <?php $soilHumWaveY = round(38 * (1 - ($soil_hum_pct / 100)), 1); ?>
       <div class="weather-card-dark" style="display: flex; flex-direction: column; justify-content: space-between; min-height: 120px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
           <div class="soil-kpi-icon-wrap" style="width: 56px; height: 56px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
             <svg viewBox="0 0 64 64" style="width: 56px; height: 56px; overflow: visible;">
-              <circle cx="32" cy="32" r="24" fill="rgba(2, 132, 199, 0.14)" stroke="rgba(255,255,255,0.14)" stroke-width="4.5" />
-              <circle id="soil-hum-arc" cx="32" cy="32" r="24" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="<?= $soilHumOffset ?>" transform="rotate(-90 32 32)" style="transition: stroke-dashoffset 0.9s ease;" filter="drop-shadow(0 0 5px rgba(56,189,248,0.55))" />
-              <g class="water-drop-anim" transform="translate(8, 8) scale(0.75)">
-                <path d="M 32 14 C 32 14 20 28 20 36 C 20 42.6 25.4 48 32 48 C 38.6 48 44 42.6 44 36 C 44 28 32 14 32 14 Z" fill="#38bdf8" />
-                <ellipse cx="27" cy="34" rx="2.5" ry="5" transform="rotate(-28 27 34)" fill="rgba(255,255,255,0.75)" />
+              <defs>
+                <clipPath id="soilMoistClipN2">
+                  <rect x="10" y="19" width="44" height="39" rx="11" />
+                </clipPath>
+                <linearGradient id="soilWaterWaveGradN2" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.88" />
+                  <stop offset="100%" stop-color="#0284c7" stop-opacity="0.95" />
+                </linearGradient>
+              </defs>
+              <!-- Living Sprout above soil line -->
+              <path d="M 32 19 L 32 10" stroke="#34d399" stroke-width="2" stroke-linecap="round" />
+              <path d="M 32 13 C 26 12, 23 8, 25 5 C 29 5, 32 8, 32 13 Z" fill="#10b981" />
+              <path d="M 32 12 C 37 11, 41 7, 39 4 C 35 4, 32 7, 32 12 Z" fill="#34d399" />
+              <!-- Clipped Earth + Volumetric Moisture Wave Vessel -->
+              <g clip-path="url(#soilMoistClipN2)">
+                <rect x="10" y="19" width="44" height="39" fill="#3d271c" />
+                <circle cx="19" cy="30" r="1.4" fill="#6d4c3d" />
+                <circle cx="42" cy="26" r="1.2" fill="#8d6e63" />
+                <circle cx="28" cy="40" r="1.5" fill="#6d4c3d" />
+                <circle cx="46" cy="44" r="1.3" fill="#8d6e63" />
+                <circle cx="21" cy="50" r="1.2" fill="#6d4c3d" />
+                <g id="soil-hum-wave" style="transform: translateY(<?= $soilHumWaveY ?>px); transition: transform 0.9s cubic-bezier(0.22,1,0.36,1);">
+                  <path d="M 6 21 Q 19 17 32 21 T 58 21 L 58 64 L 6 64 Z" fill="url(#soilWaterWaveGradN2)" />
+                  <path d="M 6 21 Q 19 17 32 21 T 58 21" fill="none" stroke="#bae6fd" stroke-width="1.6" opacity="0.9" />
+                </g>
               </g>
+              <rect x="10" y="19" width="44" height="39" rx="11" fill="none" stroke="rgba(56, 189, 248, 0.55)" stroke-width="1.8" />
+              <line x1="12" y1="29" x2="16" y2="29" stroke="rgba(255,255,255,0.4)" stroke-width="1.2" stroke-linecap="round" />
+              <line x1="12" y1="38.5" x2="17" y2="38.5" stroke="rgba(255,255,255,0.45)" stroke-width="1.2" stroke-linecap="round" />
+              <line x1="12" y1="48" x2="16" y2="48" stroke="rgba(255,255,255,0.4)" stroke-width="1.2" stroke-linecap="round" />
             </svg>
           </div>
           <div style="text-align: right; min-width: 0;">
@@ -3692,24 +3716,40 @@ body.soil-backdrop-active header {
         </div>
       </div>
 
-      <!-- Card 2: Soil Temperature -->
-      <?php $soilTempOffset = round(100.5 * (1 - ($soil_temp_pct / 100)), 1); ?>
+      <!-- Card 2: Soil Temperature (Earth Strata Cross-Section + Vertical Thermal Probe) -->
+      <?php $soilTempFillH = round(4 + (22 * $soil_temp_pct / 100), 1); $soilTempFillY = round(44 - $soilTempFillH, 1); ?>
       <div class="weather-card-dark" style="display: flex; flex-direction: column; justify-content: space-between; min-height: 120px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
           <div class="soil-kpi-icon-wrap" style="width: 56px; height: 56px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
             <svg viewBox="0 0 64 64" style="width: 56px; height: 56px; overflow: visible;">
               <defs>
-                <linearGradient id="soilTempArcGradN2" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#38bdf8" />
-                  <stop offset="50%" stop-color="#f59e0b" />
-                  <stop offset="100%" stop-color="#ef4444" />
+                <clipPath id="soilTempStrataN2">
+                  <rect x="6" y="19" width="52" height="39" rx="10" />
+                </clipPath>
+                <linearGradient id="soilProbeBarGradN2" x1="0%" y1="100%" x2="0%" y2="0%">
+                  <stop offset="0%" stop-color="#ef4444" />
+                  <stop offset="60%" stop-color="#f97316" />
+                  <stop offset="100%" stop-color="#facc15" />
                 </linearGradient>
               </defs>
-              <circle cx="32" cy="32" r="24" fill="rgba(234, 88, 12, 0.12)" stroke="rgba(255,255,255,0.14)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="100.5 151" transform="rotate(150 32 32)" />
-              <circle id="soil-temp-arc" cx="32" cy="32" r="24" fill="none" stroke="url(#soilTempArcGradN2)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="100.5 151" stroke-dashoffset="<?= $soilTempOffset ?>" transform="rotate(150 32 32)" style="transition: stroke-dashoffset 0.9s ease;" filter="drop-shadow(0 0 5px rgba(249,115,22,0.55))" />
-              <rect x="29" y="17" width="6" height="19" rx="3" fill="rgba(255,255,255,0.2)" stroke="#ffffff" stroke-width="1.3" />
-              <circle cx="32" cy="39" r="5.2" fill="#f97316" />
-              <rect x="30.5" y="23" width="3" height="15" rx="1.5" fill="#f97316" />
+              <!-- Layered Subsurface Earth Strata Cross-Section -->
+              <g clip-path="url(#soilTempStrataN2)">
+                <rect x="6" y="19" width="52" height="12" fill="#5e3a24" />
+                <rect x="6" y="31" width="52" height="14" fill="#462919" />
+                <rect x="6" y="45" width="52" height="13" fill="#2e1b10" />
+                <path d="M 10 31 Q 22 29 32 31 T 54 31" fill="none" stroke="rgba(251, 146, 60, 0.28)" stroke-width="1.2" />
+                <path d="M 12 45 Q 24 43 36 45 T 54 45" fill="none" stroke="rgba(251, 146, 60, 0.2)" stroke-width="1" />
+                <!-- Root-zone thermal glow at probe tip -->
+                <circle cx="32" cy="46" r="11" fill="rgba(249, 115, 22, 0.22)" />
+                <circle cx="32" cy="46" r="7" fill="none" stroke="rgba(251, 146, 60, 0.45)" stroke-width="1.1" stroke-dasharray="2 2" />
+              </g>
+              <rect x="6" y="19" width="52" height="39" rx="10" fill="none" stroke="rgba(251, 146, 60, 0.45)" stroke-width="1.6" />
+              <!-- Stainless Geothermal T-Handle Probe -->
+              <rect x="19" y="6" width="26" height="5.5" rx="2.75" fill="#cbd5e1" />
+              <polygon points="29,44 35,44 32,53" fill="#94a3b8" />
+              <rect x="28" y="11.5" width="8" height="34" rx="3" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.4" />
+              <circle cx="32" cy="46" r="3.2" fill="#f97316" />
+              <rect id="soil-temp-bar-fill" x="29.8" y="<?= $soilTempFillY ?>" width="4.4" height="<?= $soilTempFillH ?>" rx="2.2" fill="url(#soilProbeBarGradN2)" style="transition: y 0.8s ease, height 0.8s ease;" filter="drop-shadow(0 0 4px rgba(249,115,22,0.7))" />
             </svg>
           </div>
           <div style="text-align: right; min-width: 0;">
@@ -5512,33 +5552,40 @@ async function refreshDashboard(forceNetwork = false) {
 
             const soilTempEl = document.getElementById('soil-live-temp-val');
             const soilTempNote = document.getElementById('soil-live-temp-note-val');
-            const soilTempArc = document.getElementById('soil-temp-arc');
+            const soilTempFill = document.getElementById('soil-temp-bar-fill');
             if (w.soil_temperature != null && !isNaN(Number(w.soil_temperature))) {
                 const sT = Number(w.soil_temperature).toFixed(1);
                 const stPct = Math.max(5, Math.min(95, Math.round(((Number(sT) - 10) / (40 - 10)) * 100)));
                 if (soilTempEl) soilTempEl.innerText = `${sT} °C`;
                 if (soilTempNote) soilTempNote.innerText = `${sT} °C (Optimal Range)`;
-                if (soilTempArc) soilTempArc.style.strokeDashoffset = (100.5 * (1 - stPct / 100)).toFixed(1);
+                if (soilTempFill) {
+                    const h = (4 + (22 * stPct / 100)).toFixed(1);
+                    soilTempFill.setAttribute('height', h);
+                    soilTempFill.setAttribute('y', (44 - Number(h)).toFixed(1));
+                }
             } else {
                 if (soilTempEl) soilTempEl.innerText = '--';
                 if (soilTempNote) soilTempNote.innerText = '--';
-                if (soilTempArc) soilTempArc.style.strokeDashoffset = (100.5 * 0.45).toFixed(1);
+                if (soilTempFill) {
+                    soilTempFill.setAttribute('height', '16.1');
+                    soilTempFill.setAttribute('y', '27.9');
+                }
             }
 
             const soilHumEl = document.getElementById('soil-live-hum-val');
             const soilHumNote = document.getElementById('soil-live-hum-note-val');
-            const soilHumArc = document.getElementById('soil-hum-arc');
+            const soilHumWave = document.getElementById('soil-hum-wave');
             const rawSoilHum = w.soil_humidity != null ? w.soil_humidity : (w.soil_moisture != null ? w.soil_moisture : null);
             if (rawSoilHum != null && !isNaN(Number(rawSoilHum))) {
                 const sH = Number(rawSoilHum).toFixed(1);
                 const shPct = Math.max(5, Math.min(95, Math.round(Number(sH))));
                 if (soilHumEl) soilHumEl.innerText = `${sH}%`;
                 if (soilHumNote) soilHumNote.innerText = `Adequate Field Capacity (${sH}%)`;
-                if (soilHumArc) soilHumArc.style.strokeDashoffset = (150.8 * (1 - shPct / 100)).toFixed(1);
+                if (soilHumWave) soilHumWave.style.transform = `translateY(${(38 * (1 - shPct / 100)).toFixed(1)}px)`;
             } else {
                 if (soilHumEl) soilHumEl.innerText = '--';
                 if (soilHumNote) soilHumNote.innerText = '--';
-                if (soilHumArc) soilHumArc.style.strokeDashoffset = (150.8 * 0.65).toFixed(1);
+                if (soilHumWave) soilHumWave.style.transform = `translateY(${(38 * 0.65).toFixed(1)}px)`;
             }
 
             const soilPhEl = document.getElementById('soil-live-ph-val');
@@ -5784,12 +5831,15 @@ async function refreshDashboard(forceNetwork = false) {
             }
             const soilTempEl = document.getElementById('soil-live-temp-val');
             if (soilTempEl) soilTempEl.innerText = '--';
-            const soilTempArc = document.getElementById('soil-temp-arc');
-            if (soilTempArc) soilTempArc.style.strokeDashoffset = (100.5 * 0.45).toFixed(1);
+            const soilTempFill = document.getElementById('soil-temp-bar-fill');
+            if (soilTempFill) {
+                soilTempFill.setAttribute('height', '16.1');
+                soilTempFill.setAttribute('y', '27.9');
+            }
             const soilHumEl = document.getElementById('soil-live-hum-val');
             if (soilHumEl) soilHumEl.innerText = '--';
-            const soilHumArc = document.getElementById('soil-hum-arc');
-            if (soilHumArc) soilHumArc.style.strokeDashoffset = (150.8 * 0.65).toFixed(1);
+            const soilHumWave = document.getElementById('soil-hum-wave');
+            if (soilHumWave) soilHumWave.style.transform = `translateY(${(38 * 0.65).toFixed(1)}px)`;
             const soilPhEl = document.getElementById('soil-live-ph-val');
             if (soilPhEl) soilPhEl.innerText = '--';
             const soilPhNeedle = document.getElementById('soil-ph-needle');

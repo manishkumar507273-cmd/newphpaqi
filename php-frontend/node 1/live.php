@@ -3747,7 +3747,7 @@ body.soil-backdrop-active header {
               <?php if (!empty($init_other_hist) && is_array($init_other_hist)): ?>
                 <?php foreach ($init_other_hist as $i => $orow):
                   $ots = $orow['timestamp'] ?? ($orow['created_at'] ?? null);
-                  $oTimeStr = $ots ? date('j M, h:i A', strtotime($ots)) : '--';
+                  $oTimeStr = $ots ? date('h:i A', strtotime($ots)) : '--';
                   $oPress = isset($orow['pressure']) && is_numeric($orow['pressure']) ? round((float)$orow['pressure']) . ' mb' : '--';
                   $oUv = isset($orow['uv_index']) && is_numeric($orow['uv_index']) ? number_format((float)$orow['uv_index'], 1) : '--';
                   $oSolar = isset($orow['solar_radiation']) && is_numeric($orow['solar_radiation']) ? number_format((float)$orow['solar_radiation'], 1) . ' W/m²' : '--';
@@ -6247,9 +6247,8 @@ async function refreshDashboard(forceNetwork = false) {
                     oBody.innerHTML = '<tr><td colspan="11" style="padding: 40px; text-align: center; color: #94a3b8;">No Node 2 Pressure / UV / Solar telemetry found.</td></tr>';
                 } else {
                     oBody.innerHTML = oHist.map((orow, idx) => {
-                        const dt = (typeof safeParseDate === 'function') ? safeParseDate(orow.timestamp || orow.created_at) : new Date(orow.timestamp || orow.created_at);
-                        const oTimeStr = (dt && !isNaN(dt.getTime()))
-                            ? dt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }) + ', ' + dt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })
+                        const oTimeStr = (typeof formatStreamTimestamp === 'function')
+                            ? formatStreamTimestamp(orow)
                             : '--';
                         const oPress = (orow.pressure != null && !isNaN(Number(orow.pressure))) ? `${Math.round(Number(orow.pressure))} mb` : '--';
                         const oUv = (orow.uv_index != null && !isNaN(Number(orow.uv_index))) ? Number(orow.uv_index).toFixed(1) : '--';

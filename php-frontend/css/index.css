@@ -1939,44 +1939,389 @@ button.bg-\[\#00bfa5\] .subtab-offline-badge {
 
 
 
-/* Compact Desktop Header for Tablet & Mobile "Desktop Site" mode (768px - 1160px) */
-@media (min-width: 768px) and (max-width: 1160px) {
+/* Compact Desktop Header for Rotated Mobile (Landscape) & Tablet (768px - 1180px) */
+@media (min-width: 768px) and (max-width: 1180px) {
   header {
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-    gap: 8px !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    gap: 6px !important;
+  }
+  #desktop-brand-logo {
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 9px !important;
+  }
+  #desktop-brand-title {
+    font-size: 14px !important;
+  }
+  #desktop-brand-tag {
+    font-size: 9.5px !important;
+  }
+  #navbar-station-coords {
+    display: none !important;
   }
   #desktop-node-dropdown-container {
     margin-left: 4px !important;
   }
   #node-dropdown-trigger {
-    padding: 4px 9px !important;
+    padding: 4px 8px !important;
     gap: 5px !important;
   }
   #node-dropdown-trigger span {
     font-size: 11px !important;
   }
+  .desktop-station-suffix {
+    display: none !important;
+  }
+  #desktop-nav {
+    padding: 3px !important;
+    gap: 1px !important;
+    flex-shrink: 1 !important;
+    min-width: 0 !important;
+  }
   #desktop-nav a {
-    padding: 6px 10px !important;
-    font-size: 11.5px !important;
+    padding: 5px 9px !important;
+    font-size: 11px !important;
     gap: 4px !important;
     white-space: nowrap !important;
   }
+  #desktop-nav {
+    flex-shrink: 1 !important;
+    min-width: 0 !important;
+    gap: 2px !important;
+  }
+  #desktop-brand-tag {
+    max-width: 105px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #desktop-nav a svg,
+  #desktop-nav a i {
+    width: 12px !important;
+    height: 12px !important;
+  }
   #desktop-user-badge {
-    padding: 3px 8px 3px 4px !important;
-    gap: 6px !important;
+    padding: 2px 6px 2px 3px !important;
+    gap: 5px !important;
+  }
+  #desktop-user-avatar {
+    width: 24px !important;
+    height: 24px !important;
+    font-size: 11px !important;
   }
   #desktop-user-badge > div:nth-child(2) {
-    max-width: 90px !important;
+    max-width: 68px !important;
+  }
+  #desktop-user-email {
+    display: none !important;
   }
   #header-live-badge-desktop {
-    padding: 5px 10px !important;
-    font-size: 11px !important;
+    padding: 4px 8px !important;
+    font-size: 10.5px !important;
     gap: 4px !important;
   }
   #desktop-signin-btn {
-    padding: 6px 12px !important;
-    font-size: 12px !important;
+    padding: 5px 10px !important;
+    font-size: 11.5px !important;
     white-space: nowrap !important;
+  }
+}
+
+/* Mid-width Rotated Phones (921px - 1040px): prevent tight crowding when icons + user name return */
+@media (min-width: 921px) and (max-width: 1040px) {
+  #desktop-nav a {
+    padding: 5px 8px !important;
+    font-size: 11px !important;
+    gap: 4px !important;
+  }
+  #desktop-user-badge > div:nth-child(2) {
+    max-width: 60px !important;
+  }
+  #node-dropdown-trigger {
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+  }
+}
+
+/* Narrow Rotated Phones (768px - 920px): maximize room so Station selector & Nav never touch */
+@media (min-width: 768px) and (max-width: 920px) {
+  #desktop-brand-title {
+    font-size: 13.5px !important;
+  }
+  #node-dropdown-trigger {
+    padding: 4px 9px !important;
+    font-size: 11.5px !important;
+    gap: 5px !important;
+  }
+  #desktop-node-dropdown-container {
+    margin-left: 4px !important;
+  }
+  #desktop-nav a svg,
+  #desktop-nav a i {
+    display: none !important;
+  }
+  #desktop-nav a {
+    padding: 5px 8px !important;
+    font-size: 11px !important;
+  }
+  #desktop-user-badge > div:nth-child(2) {
+    display: none !important;
+  }
+  #desktop-brand-subline {
+    display: none !important;
+  }
+}
+
+/* Narrower Landscape Mobile (< 768px): sleek slim header + compact horizontal bottom nav */
+@media (max-width: 767px) and (orientation: landscape) {
+  #mobile-top-bar {
+    gap: 6px !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+  }
+  #mobile-brand-overview {
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+    overflow: hidden !important;
+  }
+  #mobile-node-trigger {
+    padding: 3px 9px !important;
+    font-size: 11.5px !important;
+  }
+  #header-live-badge-mobile {
+    padding: 3px 8px !important;
+    font-size: 10px !important;
+  }
+  body #global-footer {
+    margin-bottom: 52px !important;
+  }
+}
+
+/* Rotated Mobile Landscape Viewport Optimizations (short height <= 520px) */
+@media (orientation: landscape) and (max-height: 520px) {
+  header {
+    min-height: calc(46px + env(safe-area-inset-top, 0px)) !important;
+    padding-top: max(4px, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 4px !important;
+  }
+  #mobile-bottom-nav,
+  .mobile-bottom-nav {
+    height: calc(44px + env(safe-area-inset-bottom, 2px)) !important;
+    padding: 3px 6px max(2px, env(safe-area-inset-bottom, 2px)) !important;
+  }
+  #mobile-bottom-nav a {
+    flex-direction: row !important;
+    gap: 5px !important;
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+  }
+  #page-content-wrapper {
+    padding-top: 6px !important;
+    padding-bottom: 8px !important;
+  }
+  .chart-responsive {
+    height: 195px !important;
+  }
+  /* Scrollable Modals sized cleanly for short landscape viewports */
+  #pollutant-modal,
+  #dataset-modal,
+  #account-modal,
+  #contact-modal,
+  #auth-modal {
+    align-items: center !important;
+    overflow-y: auto !important;
+    padding: 8px 14px !important;
+  }
+  #dataset-modal-content,
+  .pollutant-modal-card,
+  .auth-modal-card,
+  #account-modal > div:nth-child(2),
+  #contact-modal > div:nth-child(2) {
+    max-height: calc(100dvh - 16px) !important;
+    overflow-y: auto !important;
+    border-radius: 18px !important;
+    margin: auto !important;
+  }
+  .pollutant-modal-scroll {
+    padding: 14px 16px !important;
+    gap: 10px !important;
+  }
+  .auth-modal-body {
+    padding: 14px 20px 16px !important;
+  }
+  .auth-modal-header {
+    margin-bottom: 10px !important;
+  }
+  .auth-modal-logo {
+    height: 34px !important;
+    margin-bottom: 6px !important;
+  }
+  #auth-title {
+    font-size: 18px !important;
+    margin-bottom: 2px !important;
+  }
+  #auth-desc {
+    font-size: 12px !important;
+  }
+  /* Tables & Dropdowns in landscape: prevent clipping off short screens */
+  #page-content-wrapper div[style*="max-height: 420px"],
+  #page-content-wrapper div[style*="max-height: 440px"] {
+    max-height: 240px !important;
+  }
+  .trend-dropdown-menu {
+    max-height: 210px !important;
+    overflow-y: auto !important;
+  }
+  /* Overview Page: balanced 3+2 horizontal card layout with zero orphan blank column */
+  .overview-page-root {
+    padding: 10px 14px 10px !important;
+    border-radius: 18px !important;
+  }
+  .overview-content-container {
+    gap: 10px !important;
+  }
+  .overview-page-title {
+    font-size: 18px !important;
+    line-height: 1.2 !important;
+  }
+  .overview-page-root .overview-core-card {
+    padding: 9px 11px !important;
+    min-height: 82px !important;
+    border-radius: 14px !important;
+  }
+  .overview-page-root .overview-card-val {
+    font-size: 22px !important;
+  }
+  .overview-page-root .overview-card-hero .overview-card-val {
+    font-size: 25px !important;
+  }
+  .overview-page-root .overview-bar-scale {
+    display: none !important;
+  }
+  /* Live Page compact hero + charts */
+  .live-page-container {
+    padding-top: 6px !important;
+    gap: 10px !important;
+  }
+  .live-page-container #hero-card {
+    padding: 12px 16px !important;
+    border-radius: 18px !important;
+    margin-bottom: 10px !important;
+  }
+  .live-page-container #hero-aqi-val {
+    font-size: 46px !important;
+    line-height: 0.95 !important;
+  }
+  .live-page-container #weather-hero-temp {
+    font-size: 26px !important;
+  }
+  .live-page-container .comparison-chart-card {
+    padding: 12px 14px !important;
+    gap: 8px !important;
+  }
+  .live-page-container .comparison-chart-card > div[style*="height: 250px"] {
+    height: 185px !important;
+  }
+  /* Forecast Page compact hero + cards */
+  .forecast-page-container {
+    padding: 8px 14px 12px !important;
+    gap: 10px !important;
+  }
+  .forecast-page-container #forecast-hero-container {
+    padding: 12px 14px !important;
+    border-radius: 18px !important;
+  }
+  .forecast-page-container #aqi-hero-card {
+    padding: 12px 14px !important;
+  }
+  .forecast-page-container #weather-hero-box {
+    padding: 10px 12px !important;
+  }
+  .forecast-page-container #forecast-hero-aqi {
+    font-size: 32px !important;
+  }
+  .forecast-page-container .hourly-card {
+    padding: 10px 10px !important;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .overview-page-root .overview-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 4px !important;
+  }
+  .overview-page-root .overview-grid #card-aqi,
+  .overview-page-root .overview-grid #card-temp,
+  .overview-page-root .overview-grid #card-hum {
+    grid-column: span 2 !important;
+  }
+  .overview-page-root .overview-grid #card-wind,
+  .overview-page-root .overview-grid #card-rain {
+    grid-column: span 3 !important;
+  }
+  .overview-page-root .overview-grid.rain-active #card-rain,
+  .overview-page-root .overview-grid.rain-active #card-temp,
+  .overview-page-root .overview-grid.rain-active #card-hum {
+    grid-column: span 2 !important;
+  }
+  .overview-page-root .overview-grid.rain-active #card-wind,
+  .overview-page-root .overview-grid.rain-active #card-aqi {
+    grid-column: span 3 !important;
+  }
+  .live-page-container .hero-flex-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+  }
+  .live-page-container .hero-aqi-col {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+  .live-page-container .hero-weather-col {
+    width: 245px !important;
+    max-width: 260px !important;
+    margin-left: auto !important;
+    flex-shrink: 0 !important;
+  }
+  .live-page-container .pollutants-grid-responsive,
+  .forecast-page-container .pollutants-grid-responsive {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .live-page-container .pollutant-card,
+  .forecast-page-container .pollutant-card {
+    min-height: 76px !important;
+    padding: 9px 11px !important;
+  }
+  .forecast-page-container #forecast-hero-container > div > div:nth-child(2) {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+  .forecast-page-container .hero-aqi-col {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+  }
+  .forecast-page-container .hero-weather-col {
+    width: 240px !important;
+    min-width: 225px !important;
+    flex-shrink: 0 !important;
+  }
+  #node2-view-weather .weather-card-dark {
+    min-height: 112px !important;
+    padding: 11px 13px !important;
+  }
+  #node2-view-weather .weather-card-number,
+  #node2-view-weather .weather-metric-large,
+  #node2-view-weather .weather-gust-val {
+    font-size: 22px !important;
+  }
+  #node2-view-weather .weather-gust-graphic-wrap {
+    height: 48px !important;
   }
 }

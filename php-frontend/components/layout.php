@@ -724,22 +724,22 @@ $active_layout_bg = ($is_weather_tab_active || $is_soil_tab_active)
   <header class="px-3 sm:px-4 md:px-6" style="min-height: calc(60px + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 1000; background-color: rgba(255, 255, 255, 0.94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid #e2e8f0; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03); width: 100%; box-sizing: border-box; transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;">
     
     <!-- Left: Desktop Brand & Mobile Header Selector -->
-    <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+    <div id="header-left-group" style="display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0;">
       
       <!-- Desktop Brand (Always visible on md+ screens) -->
-      <div class="hidden md:flex items-center gap-2">
-        <a href="?page=overview&node=<?= $selected_node ?>" style="display: flex; align-items: center; gap: 10px; cursor: pointer; text-decoration: none;">
-          <div style="width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08); border: 1px solid #e2e8f0; flex-shrink: 0; overflow: hidden; padding: 3px;">
+      <div id="desktop-brand-cluster" class="hidden md:flex items-center gap-2" style="min-width: 0; flex-shrink: 0;">
+        <a href="?page=overview&node=<?= $selected_node ?>" style="display: flex; align-items: center; gap: 10px; cursor: pointer; text-decoration: none; min-width: 0;">
+          <div id="desktop-brand-logo" style="width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08); border: 1px solid #e2e8f0; flex-shrink: 0; overflow: hidden; padding: 3px;">
             <img src="<?= defined('SMART_WEATHERNET_LOGO_MARK') ? SMART_WEATHERNET_LOGO_MARK : 'assets/logo-mark.png' ?>" alt="Smart WeatherNet Logo" style="width: 100%; height: 100%; object-fit: contain;" />
           </div>
           <div style="display: flex; flex-direction: column; gap: 1px; overflow: hidden; padding-top: 1px;">
-            <div style="font-size: 17px; font-weight: 800; color: #0f172a; letter-spacing: -0.03em; white-space: nowrap; line-height: 1.1;">
+            <div id="desktop-brand-title" style="font-size: 17px; font-weight: 800; color: #0f172a; letter-spacing: -0.03em; white-space: nowrap; line-height: 1.1;">
               Smart <span style="font-weight: 800; color: #00bfa5;">WeatherNet</span>
             </div>
             <?php if (!empty($node_config['station_tag'])): ?>
-            <div style="display: flex; align-items: center; gap: 5px; margin-top: 2px;">
+            <div id="desktop-brand-subline" style="display: flex; align-items: center; gap: 5px; margin-top: 2px;">
               <span class="campus-status-dot <?= (!$is_node_2 && $is_telemetry_live) ? 'live-dot-pulse' : '' ?>" style="width: 6.5px; height: 6.5px; border-radius: 50%; background-color: <?= $node_status_dot ?>; display: inline-block; flex-shrink: 0;"></span>
-              <span style="font-size: 10.5px; font-weight: 700; color: #475569; white-space: nowrap;"><?= htmlspecialchars($node_config['station_tag']) ?></span>
+              <span id="desktop-brand-tag" style="font-size: 10.5px; font-weight: 700; color: #475569; white-space: nowrap;"><?= htmlspecialchars($node_config['station_tag']) ?></span>
               <span id="navbar-station-coords" style="font-size: 9.5px; font-weight: 600; color: #94a3b8; border-left: <?= (!empty($node_config['location']['coords_display']) && $node_config['location']['coords_display'] !== '--') ? '1px solid #e2e8f0' : 'none' ?>; padding-left: 5px; margin-left: 1px; white-space: nowrap; display: <?= (!empty($node_config['location']['coords_display']) && $node_config['location']['coords_display'] !== '--') ? 'inline-block' : 'none' ?>;"><?= (!empty($node_config['location']['coords_display']) && $node_config['location']['coords_display'] !== '--') ? htmlspecialchars($node_config['location']['coords_display']) : '' ?></span>
             </div>
             <?php endif; ?>
@@ -747,15 +747,15 @@ $active_layout_bg = ($is_weather_tab_active || $is_soil_tab_active)
         </a>
 
         <!-- Desktop Node Selector Dropdown -->
-        <div class="relative ml-2" id="desktop-node-dropdown-container" style="position: relative;">
-          <button type="button" id="node-dropdown-trigger" onclick="window.toggleNodeDropdown(event)" style="display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; border: 1.5px solid #e2e8f0; background: #ffffff; cursor: pointer; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05); transition: all 0.18s ease; outline: none;" onmouseover="this.style.borderColor='#00bfa5';" onmouseout="this.style.borderColor='#e2e8f0';">
+        <div class="relative ml-2" id="desktop-node-dropdown-container" style="position: relative; flex-shrink: 0;">
+          <button type="button" id="node-dropdown-trigger" onclick="window.toggleNodeDropdown(event)" style="display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; border: 1.5px solid #e2e8f0; background: #ffffff; cursor: pointer; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05); transition: all 0.18s ease; outline: none; touch-action: manipulation;" onmouseover="this.style.borderColor='#00bfa5';" onmouseout="this.style.borderColor='#e2e8f0';">
             <span style="width: 7.5px; height: 7.5px; border-radius: 50%; background-color: <?= $is_telemetry_live ? '#10b981' : '#94a3b8' ?>; display: inline-block; flex-shrink: 0;" class="<?= $is_telemetry_live ? 'live-dot-pulse' : '' ?>"></span>
-            <span style="font-size: 12px; font-weight: 700; color: #0f172a; white-space: nowrap;"><?= $selected_node === '1' ? 'Station 1 (SMVITM)' : 'Station 2 (Field Station)' ?></span>
+            <span style="font-size: 12px; font-weight: 700; color: #0f172a; white-space: nowrap;"><?= $selected_node === '1' ? 'Station 1<span class="desktop-station-suffix"> (SMVITM)</span>' : 'Station 2<span class="desktop-station-suffix"> (Field Station)</span>' ?></span>
             <i data-lucide="chevron-down" id="node-dropdown-chevron" style="width: 13px; height: 13px; color: #64748b; transition: transform 0.2s;"></i>
           </button>
 
           <!-- Dropdown Popup Menu -->
-          <div id="node-dropdown-menu" style="display: none; position: absolute; top: calc(100% + 6px); left: 0; min-width: 250px; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -4px rgba(15, 23, 42, 0.15); z-index: 1000; padding: 6px; animation: modal-pop 0.15s ease-out;">
+          <div id="node-dropdown-menu" style="display: none; position: absolute; top: calc(100% + 6px); left: 0; min-width: 250px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 76px); overflow-y: auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -4px rgba(15, 23, 42, 0.15); z-index: 1000; padding: 6px; animation: modal-pop 0.15s ease-out;">
             <div style="padding: 6px 10px 4px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8;">
               Select Station
             </div>
@@ -817,7 +817,7 @@ $active_layout_bg = ($is_weather_tab_active || $is_soil_tab_active)
           </button>
 
           <!-- Mobile Dropdown Popup Menu -->
-          <div id="mobile-node-dropdown-menu" style="display: none; position: absolute; top: calc(100% + 6px); left: 0; min-width: 245px; max-width: calc(100vw - 20px); background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -4px rgba(15, 23, 42, 0.18); z-index: 1000; padding: 6px; animation: modal-pop 0.15s ease-out;">
+          <div id="mobile-node-dropdown-menu" style="display: none; position: absolute; top: calc(100% + 6px); left: 0; min-width: 245px; max-width: calc(100vw - 20px); max-height: calc(100dvh - 76px); overflow-y: auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 12px 30px -4px rgba(15, 23, 42, 0.18); z-index: 1000; padding: 6px; animation: modal-pop 0.15s ease-out;">
             <div style="padding: 6px 10px 4px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8;">
               Select Station
             </div>
@@ -886,7 +886,7 @@ $active_layout_bg = ($is_weather_tab_active || $is_soil_tab_active)
     </nav>
 
     <!-- Right: Auth & Mobile Trigger -->
-    <div style="display: flex; align-items: center; gap: 8px;">
+    <div id="header-right-group" style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
 
       <!-- Desktop Auth -->
       <div class="hidden md:flex items-center gap-2.5">

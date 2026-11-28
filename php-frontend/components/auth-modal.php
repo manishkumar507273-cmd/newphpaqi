@@ -4,7 +4,7 @@
   <div id="auth-backdrop-close" onclick="closeAuthModal()" style="position: absolute; inset: 0;"></div>
 
   <!-- Modal Window -->
-  <div style="position: relative; z-index: 10; width: 100%; max-width: 440px; background-color: #ffffff; border-radius: 24px; box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(226, 232, 240, 0.8); overflow: hidden; font-family: var(--font-sans); color: #0f172a; animation: modal-pop 0.15s ease-out; will-change: transform, opacity; transform: translateZ(0);">
+  <div class="auth-modal-card" style="position: relative; z-index: 10; width: 100%; max-width: 440px; background-color: #ffffff; border-radius: 24px; box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(226, 232, 240, 0.8); overflow: hidden; font-family: var(--font-sans); color: #0f172a; animation: modal-pop 0.15s ease-out; will-change: transform, opacity; transform: translateZ(0);">
     
     <!-- Top Brand Accent Bar -->
     <div style="height: 4px; width: 100%; background: linear-gradient(90deg, #00bfa5 0%, #0284c7 50%, #6366f1 100%);"></div>
@@ -14,10 +14,10 @@
       <i data-lucide="x" style="width: 16px; height: 16px;"></i>
     </button>
 
-    <div style="padding: 26px 28px 24px;">
+    <div class="auth-modal-body" style="padding: 26px 28px 24px;">
       <!-- Header info -->
-      <div style="text-align: center; margin-bottom: 20px;">
-        <img src="<?= defined('SMART_WEATHERNET_LOGO_FULL') ? SMART_WEATHERNET_LOGO_FULL : 'assets/logo-full.png' ?>" alt="Smart WeatherNet" style="height: 54px; max-width: 220px; margin: 0 auto 12px auto; display: block; object-fit: contain;" />
+      <div class="auth-modal-header" style="text-align: center; margin-bottom: 20px;">
+        <img class="auth-modal-logo" src="<?= defined('SMART_WEATHERNET_LOGO_FULL') ? SMART_WEATHERNET_LOGO_FULL : 'assets/logo-full.png' ?>" alt="Smart WeatherNet" style="height: 54px; max-width: 220px; margin: 0 auto 12px auto; display: block; object-fit: contain;" />
         <div style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background-color: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; margin-bottom: 10px;">
           <i data-lucide="sparkles" style="width: 13px; height: 13px; color: #16a34a;"></i>
           <span>Dashboard Access</span>

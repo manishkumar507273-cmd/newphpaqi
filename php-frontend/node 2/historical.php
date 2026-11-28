@@ -484,6 +484,20 @@ $init_history_json = 'null';
         <p style="margin: 0; font-size: 13.5px; font-weight: 600;" id="chart-empty-text">No records found.</p>
       </div>
     </div>
+
+    <!-- Bottom Dynamic Legend Bar (Avg, Max, Min & Latest recorded value) -->
+    <div id="leg-bar" class="flex items-center justify-between gap-3 sm:gap-5 flex-wrap mt-3 pt-3 border-t border-slate-700/50 text-xs font-semibold text-slate-300">
+      <div class="flex items-center gap-2">
+        <span id="leg-swatch" style="width: 18px; height: 3.5px; border-radius: 2px; background: #00bfa5; display: inline-block;"></span>
+        <span id="leg-text"><?= $req_subtab === 'soil' ? 'Soil Telemetry (Recorded)' : ($req_subtab === 'weather' ? 'Weather Telemetry (Recorded)' : 'AQI Telemetry (Recorded)') ?></span>
+      </div>
+      <div id="leg-stats" class="flex items-center gap-3.5 sm:gap-5 text-slate-400 font-mono text-[11.5px] flex-wrap">
+        <span>Latest: <strong id="leg-latest-val" class="text-white">--</strong></span>
+        <span>Avg: <strong id="leg-avg-val" class="text-white">--</strong></span>
+        <span>Max: <strong id="leg-peak-val" class="text-white">--</strong></span>
+        <span>Min: <strong id="leg-min-val" class="text-white">--</strong></span>
+      </div>
+    </div>
   </div>
 
   <!-- TABLE SECTION -->
@@ -1376,10 +1390,19 @@ function updateTrendLegend(paramKey, label) {
     const legText = document.getElementById('leg-text');
     const legSwatch = document.getElementById('leg-swatch');
     const colorMap = {
-        'soil_temperature': '#f59e0b',
+        'soil_moisture': '#0284c7',
+        'soil_temperature': '#ea580c',
         'soil_humidity': '#0284c7',
         'soil_ph': '#10b981',
         'soil_conductivity': '#8b5cf6',
+        'temperature': '#f97316',
+        'humidity': '#0284c7',
+        'wind_speed': '#0d9488',
+        'wind_gust': '#0891b2',
+        'rain_gauge': '#2563eb',
+        'pressure': '#ec4899',
+        'uv_index': '#f59e0b',
+        'solar_radiation': '#f59e0b',
         'cpcb_aqi': '#00bfa5',
         'pm25': '#00bfa5',
         'pm10': '#6366f1',
@@ -1825,6 +1848,10 @@ function renderUI(skipDayFilter = false) {
             chartInstance.destroy();
             chartInstance = null;
         }
+        ['leg-latest-val', 'leg-peak-val', 'leg-min-val', 'leg-avg-val'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerText = '--';
+        });
         document.getElementById('table-body').innerHTML = `<tr><td colspan="11" style="text-align: center; padding: 36px 20px; color: #64748b;">No telemetry records available for ${rangeLabel}.</td></tr>`;
         return;
     }
@@ -2198,14 +2225,21 @@ function renderUI(skipDayFilter = false) {
         const avgVal = validValues.length > 0 ? (validValues.reduce((a, b) => a + b, 0) / validValues.length) : null;
 
         const u = meta.unit ? ` ${meta.unit}` : '';
+        const fmtLegendVal = (v, isAvg = false) => {
+            if (v === null || isNaN(v)) return '--';
+            if (currentParam === 'co') return `${Number(v).toFixed(3)}${u}`;
+            if (currentParam === 'soil_ph') return `${Number(v).toFixed(2)}${u}`;
+            if (currentParam === 'cpcb_aqi' || currentParam === 'aqi') return `${isAvg ? Number(v).toFixed(1) : Math.round(Number(v))}${u}`;
+            return `${Number(v).toFixed(1)}${u}`;
+        };
         const elLatest = document.getElementById('leg-latest-val');
         const elPeak = document.getElementById('leg-peak-val');
         const elMin = document.getElementById('leg-min-val');
         const elAvg = document.getElementById('leg-avg-val');
-        if (elLatest) elLatest.innerText = latestVal !== null ? `${latestVal}${u}` : '--';
-        if (elPeak) elPeak.innerText = peakVal !== null ? `${peakVal.toFixed(1)}${u}` : '--';
-        if (elMin) elMin.innerText = minVal !== null ? `${minVal.toFixed(1)}${u}` : '--';
-        if (elAvg) elAvg.innerText = avgVal !== null ? `${avgVal.toFixed(1)}${u}` : '--';
+        if (elLatest) elLatest.innerText = fmtLegendVal(latestVal);
+        if (elPeak) elPeak.innerText = fmtLegendVal(peakVal);
+        if (elMin) elMin.innerText = fmtLegendVal(minVal);
+        if (elAvg) elAvg.innerText = fmtLegendVal(avgVal, true);
 
         const primaryColor = meta.color || '#00bfa5';
         const targetChartType = (currentChartType === 'bar') ? 'bar' : 'line';

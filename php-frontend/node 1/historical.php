@@ -496,7 +496,7 @@ $init_history_json = 'null';
         <span>Latest: <strong id="leg-latest-val" class="text-white">--</strong></span>
         <span>Avg: <strong id="leg-avg-val" class="text-white">--</strong></span>
         <span>Max: <strong id="leg-peak-val" class="text-white">--</strong></span>
-        <span>Min: <strong id="leg-min-val" class="text-white">--</strong></span>
+        <span id="leg-min-item" style="<?= ($req_param === 'rain_gauge') ? 'display: none;' : '' ?>">Min: <strong id="leg-min-val" class="text-white">--</strong></span>
       </div>
     </div>
   </div>
@@ -1697,23 +1697,35 @@ function renderUI(skipDayFilter = false) {
             return t >= startWindow && t <= endWindow;
         });
 
-        // Deduplicate any points sharing the same hour
+        const extractHourSlot = (ts) => {
+            const parts = (ts || '').split('T');
+            if (parts.length === 2) {
+                const datePad = normalizeDateToYmd(parts[0]);
+                const hrPad = parts[1].slice(0, 2);
+                return { datePad, hrPad, hrKey: `${datePad} ${hrPad}` };
+            }
+            const dt = new Date(ts);
+            const datePad = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            const hrPad = String(dt.getHours()).padStart(2, '0');
+            return { datePad, hrPad, hrKey: `${datePad} ${hrPad}` };
+        };
+
+        // Deduplicate per hour and snap every slot to clean :00 boundaries (keep latest non-null values)
         const hourlyMap = new Map();
         filteredDayData.forEach(item => {
-            const parts = (item.timestamp || '').split('T');
-            let hrKey = '';
-            if (parts.length === 2) {
-                const normD = normalizeDateToYmd(parts[0]);
-                hrKey = normD + ' ' + parts[1].slice(0, 2);
+            const { datePad, hrPad, hrKey } = extractHourSlot(item.timestamp);
+            const existing = hourlyMap.get(hrKey);
+            if (!existing) {
+                hourlyMap.set(hrKey, {
+                    ...item,
+                    timestamp: `${datePad}T${hrPad}:00:00`
+                });
             } else {
-                const dt = new Date(item.timestamp);
-                const yr = dt.getFullYear();
-                const mo = String(dt.getMonth() + 1).padStart(2, '0');
-                const da = String(dt.getDate()).padStart(2, '0');
-                const hr = String(dt.getHours()).padStart(2, '0');
-                hrKey = `${yr}-${mo}-${da} ${hr}`;
+                Object.keys(item).forEach(k => {
+                    if (k === 'timestamp') return;
+                    if (existing[k] == null && item[k] != null) existing[k] = item[k];
+                });
             }
-            hourlyMap.set(hrKey, item);
         });
 
         // Merge Node 2 WEATHER_NODE2 / WEATHER_LIVE_NODE2 (Pressure, UV Index, Solar Radiation) by hour for Weather tab
@@ -1722,22 +1734,13 @@ function renderUI(skipDayFilter = false) {
                 if (!oItem.timestamp) return;
                 const t = parseIsoLocal(oItem.timestamp);
                 if (t < startWindow || t > endWindow) return;
-                const parts = (oItem.timestamp || '').split('T');
-                let hrKey = '';
-                if (parts.length === 2) {
-                    hrKey = normalizeDateToYmd(parts[0]) + ' ' + parts[1].slice(0, 2);
-                } else {
-                    const dt = new Date(oItem.timestamp);
-                    hrKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}`;
-                }
+                const { datePad, hrPad, hrKey } = extractHourSlot(oItem.timestamp);
                 const existing = hourlyMap.get(hrKey);
                 if (existing) {
                     if (existing.pressure == null && oItem.pressure != null) existing.pressure = oItem.pressure;
                     if (existing.uv_index == null && oItem.uv_index != null) existing.uv_index = oItem.uv_index;
                     if (existing.solar_radiation == null && oItem.solar_radiation != null) existing.solar_radiation = oItem.solar_radiation;
                 } else {
-                    const hrPad = hrKey.split(' ')[1] || '00';
-                    const datePad = hrKey.split(' ')[0] || normalizeDateToYmd(oItem.timestamp);
                     hourlyMap.set(hrKey, {
                         timestamp: `${datePad}T${hrPad}:00:00`,
                         temperature: null, humidity: null, wind_speed: null, wind_gust: null, wind_direction: null, rain_gauge: null,
@@ -1782,6 +1785,11 @@ function renderUI(skipDayFilter = false) {
                         wind_gust: null,
                         wind_direction: null,
                         rain_gauge: null,
+                        soil_temperature: null,
+                        soil_humidity: null,
+                        soil_moisture: null,
+                        soil_ph: null,
+                        soil_conductivity: null,
                         isMissing: true
                     });
                 }

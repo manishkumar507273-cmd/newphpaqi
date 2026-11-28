@@ -496,7 +496,7 @@ $init_history_json = 'null';
         <span>Latest: <strong id="leg-latest-val" class="text-white">--</strong></span>
         <span>Avg: <strong id="leg-avg-val" class="text-white">--</strong></span>
         <span>Max: <strong id="leg-peak-val" class="text-white">--</strong></span>
-        <span>Min: <strong id="leg-min-val" class="text-white">--</strong></span>
+        <span id="leg-min-item" style="<?= ($req_param === 'rain_gauge') ? 'display: none;' : '' ?>">Min: <strong id="leg-min-val" class="text-white">--</strong></span>
       </div>
     </div>
   </div>
@@ -1759,6 +1759,11 @@ function renderUI(skipDayFilter = false) {
                         wind_gust: null,
                         wind_direction: null,
                         rain_gauge: null,
+                        soil_temperature: null,
+                        soil_humidity: null,
+                        soil_moisture: null,
+                        soil_ph: null,
+                        soil_conductivity: null,
                         isMissing: true
                     });
                 }

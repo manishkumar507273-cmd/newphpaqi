@@ -1221,7 +1221,7 @@ async function fetchRangeData(queryDate, days, force = false) {
                 clientRangeCache[key] = payload;
                 try {
                     if (typeof window.setLocalCache === 'function') {
-                        window.setLocalCache('smartairnet_hist_' + key, payload);
+                        window.setLocalCache('smartairnet_hist_v2_' + key, payload);
                     }
                 } catch(e) {}
             }
@@ -1282,7 +1282,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
             window.INITIAL_HISTORY = null;
             try {
                 if (typeof window.setLocalCache === 'function') {
-                    window.setLocalCache('smartairnet_hist_' + key, clientRangeCache[key]);
+                    window.setLocalCache('smartairnet_hist_v2_' + key, clientRangeCache[key]);
                 }
             } catch(e) {}
             renderUI();
@@ -1312,7 +1312,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
         // Instant render from client memory or localStorage cache (0ms latency!)
         let cached = (!skipCache && clientRangeCache[key]) ? clientRangeCache[key] : null;
         if (!cached && !skipCache && typeof window.getLocalCache === 'function') {
-            const stored = window.getLocalCache('smartairnet_hist_' + key);
+            const stored = window.getLocalCache('smartairnet_hist_v2_' + key);
             if (stored && ((stored.aqi && stored.aqi.length > 0) || (stored.weather && stored.weather.length > 0))) {
                 cached = stored;
                 clientRangeCache[key] = stored;

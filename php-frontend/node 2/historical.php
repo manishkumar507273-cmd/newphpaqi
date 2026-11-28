@@ -1176,7 +1176,7 @@ async function fetchRangeData(queryDate, days, force = false) {
                 clientRangeCache[key] = payload;
                 try {
                     if (typeof window.setLocalCache === 'function') {
-                        window.setLocalCache('smartairnet_hist_' + key, payload);
+                        window.setLocalCache('smartairnet_hist_v2_' + key, payload);
                     }
                 } catch(e) {}
             }
@@ -1236,7 +1236,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
             window.INITIAL_HISTORY = null;
             try {
                 if (typeof window.setLocalCache === 'function') {
-                    window.setLocalCache('smartairnet_hist_' + key, clientRangeCache[key]);
+                    window.setLocalCache('smartairnet_hist_v2_' + key, clientRangeCache[key]);
                 }
             } catch(e) {}
             renderUI();
@@ -1262,7 +1262,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
         // Instant render from client memory or localStorage cache (0ms latency!)
         let cached = (!skipCache && clientRangeCache[key]) ? clientRangeCache[key] : null;
         if (!cached && !skipCache && typeof window.getLocalCache === 'function') {
-            const stored = window.getLocalCache('smartairnet_hist_' + key);
+            const stored = window.getLocalCache('smartairnet_hist_v2_' + key);
             if (stored && ((stored.aqi && stored.aqi.length > 0) || (stored.weather && stored.weather.length > 0))) {
                 cached = stored;
                 clientRangeCache[key] = stored;
@@ -1613,41 +1613,45 @@ function renderUI(skipDayFilter = false) {
             return t >= startWindow && t <= endWindow;
         });
 
-        // Deduplicate any points sharing the same hour
+        const extractHourSlot = (ts) => {
+            const parts = (ts || '').split('T');
+            if (parts.length === 2) {
+                const datePad = normalizeDateToYmd(parts[0]);
+                const hrPad = parts[1].slice(0, 2);
+                return { datePad, hrPad, hrKey: `${datePad} ${hrPad}` };
+            }
+            const dt = new Date(ts);
+            const datePad = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            const hrPad = String(dt.getHours()).padStart(2, '0');
+            return { datePad, hrPad, hrKey: `${datePad} ${hrPad}` };
+        };
+
+        // Deduplicate per hour and snap every slot to clean :00 boundaries (keep latest non-null values)
         const hourlyMap = new Map();
         filteredDayData.forEach(item => {
-            const parts = (item.timestamp || '').split('T');
-            let hrKey = '';
-            if (parts.length === 2) {
-                const normD = normalizeDateToYmd(parts[0]);
-                hrKey = normD + ' ' + parts[1].slice(0, 2);
+            const { datePad, hrPad, hrKey } = extractHourSlot(item.timestamp);
+            const existing = hourlyMap.get(hrKey);
+            if (!existing) {
+                hourlyMap.set(hrKey, {
+                    ...item,
+                    timestamp: `${datePad}T${hrPad}:00:00`
+                });
             } else {
-                const dt = new Date(item.timestamp);
-                const yr = dt.getFullYear();
-                const mo = String(dt.getMonth() + 1).padStart(2, '0');
-                const da = String(dt.getDate()).padStart(2, '0');
-                const hr = String(dt.getHours()).padStart(2, '0');
-                hrKey = `${yr}-${mo}-${da} ${hr}`;
+                Object.keys(item).forEach(k => {
+                    if (k === 'timestamp') return;
+                    if (existing[k] == null && item[k] != null) existing[k] = item[k];
+                });
             }
-            hourlyMap.set(hrKey, item);
         });
 
         // Merge Node 2 WEATHER_NODE2 / WEATHER_LIVE_NODE2 and AQI_NODE2 (Temp/Hum) by hour for Weather tab
         if (currentSubTab === 'weather') {
-            const buildHrKey = (ts) => {
-                const parts = (ts || '').split('T');
-                if (parts.length === 2) return normalizeDateToYmd(parts[0]) + ' ' + parts[1].slice(0, 2);
-                const dt = new Date(ts);
-                return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}`;
-            };
             if (Array.isArray(historicalDataOtherWeather)) {
                 historicalDataOtherWeather.forEach(oItem => {
                     if (!oItem.timestamp) return;
                     const t = parseIsoLocal(oItem.timestamp);
                     if (t < startWindow || t > endWindow) return;
-                    const hrKey = buildHrKey(oItem.timestamp);
-                    const hrPad = hrKey.split(' ')[1] || '00';
-                    const datePad = hrKey.split(' ')[0] || normalizeDateToYmd(oItem.timestamp);
+                    const { datePad, hrPad, hrKey } = extractHourSlot(oItem.timestamp);
                     const existing = hourlyMap.get(hrKey);
                     if (existing) {
                         ['pressure', 'uv_index', 'solar_radiation', 'wind_speed', 'wind_gust', 'wind_direction', 'rain_gauge', 'temperature', 'humidity'].forEach(k => {
@@ -1675,11 +1679,25 @@ function renderUI(skipDayFilter = false) {
                     if (!aItem.timestamp) return;
                     const t = parseIsoLocal(aItem.timestamp);
                     if (t < startWindow || t > endWindow) return;
-                    const hrKey = buildHrKey(aItem.timestamp);
+                    const { datePad, hrPad, hrKey } = extractHourSlot(aItem.timestamp);
                     const existing = hourlyMap.get(hrKey);
                     if (existing) {
                         if (existing.temperature == null && aItem.temperature != null) existing.temperature = aItem.temperature;
                         if (existing.humidity == null && aItem.humidity != null) existing.humidity = aItem.humidity;
+                    } else if (aItem.temperature != null || aItem.humidity != null) {
+                        hourlyMap.set(hrKey, {
+                            timestamp: `${datePad}T${hrPad}:00:00`,
+                            temperature: aItem.temperature ?? null,
+                            humidity: aItem.humidity ?? null,
+                            pressure: null,
+                            uv_index: null,
+                            solar_radiation: null,
+                            wind_speed: null,
+                            wind_gust: null,
+                            wind_direction: null,
+                            rain_gauge: null,
+                            isMissing: false
+                        });
                     }
                 });
             }
@@ -1726,13 +1744,15 @@ function renderUI(skipDayFilter = false) {
         filteredDayData = Array.from(hourlyMap.values());
         filteredDayData.sort((a,b) => parseIsoLocal(a.timestamp) - parseIsoLocal(b.timestamp));
         
+        const hasLoggedTelemetry = (d, subTab) => {
+            if (!d || d.isMissing) return false;
+            if (subTab === 'aqi') return d.cpcb_aqi != null;
+            if (subTab === 'soil') return d.soil_temperature != null || d.soil_humidity != null || d.soil_moisture != null || d.soil_ph != null || d.soil_conductivity != null;
+            return d.temperature != null || d.humidity != null || d.pressure != null || d.uv_index != null || d.solar_radiation != null || d.wind_speed != null || d.wind_gust != null || d.rain_gauge != null;
+        };
         const isAqi = currentSubTab === 'aqi';
         const isSoil = currentSubTab === 'soil';
-        const loggedCount = filteredDayData.filter(d => !d.isMissing && (
-            isAqi ? d.cpcb_aqi != null : (
-                isSoil ? (d.soil_temperature != null || d.soil_humidity != null || d.soil_moisture != null) : (d.temperature != null || d.humidity != null || d.pressure != null || d.uv_index != null || d.solar_radiation != null)
-            )
-        )).length;
+        const loggedCount = filteredDayData.filter(d => hasLoggedTelemetry(d, currentSubTab)).length;
         
         const subtitleEl = document.getElementById('date-subtitle-desktop');
         if (subtitleEl) {
@@ -1809,13 +1829,12 @@ function renderUI(skipDayFilter = false) {
         return;
     }
 
-    const isAqiCurrent = currentSubTab === 'aqi';
-    const isSoilCurrent = currentSubTab === 'soil';
-    const loggedCount = filteredDayData.filter(d => !d.isMissing && (
-        isAqiCurrent ? d.cpcb_aqi != null : (
-            isSoilCurrent ? (d.soil_temperature != null || d.soil_humidity != null || d.soil_moisture != null) : (d.temperature != null || d.humidity != null || d.pressure != null || d.uv_index != null || d.solar_radiation != null)
-        )
-    )).length;
+    const loggedCount = filteredDayData.filter(d => {
+        if (!d || d.isMissing) return false;
+        if (currentSubTab === 'aqi') return d.cpcb_aqi != null;
+        if (currentSubTab === 'soil') return d.soil_temperature != null || d.soil_humidity != null || d.soil_moisture != null || d.soil_ph != null || d.soil_conductivity != null;
+        return d.temperature != null || d.humidity != null || d.pressure != null || d.uv_index != null || d.solar_radiation != null || d.wind_speed != null || d.wind_gust != null || d.rain_gauge != null;
+    }).length;
 
     if (loggedCount === 0) {
         if (days === 1) {
@@ -2448,7 +2467,7 @@ function renderUI(skipDayFilter = false) {
                 dateStr = dt.toLocaleDateString('en-GB');
                 timeStr = dt.toLocaleTimeString('en-US', { hour: '2-digit', minute:'2-digit' });
             }
-            const isMissing = Boolean(d.isMissing || (d.soil_temperature == null && d.soil_humidity == null && d.soil_moisture == null));
+            const isMissing = Boolean(d.isMissing || (d.soil_temperature == null && d.soil_humidity == null && d.soil_moisture == null && d.soil_ph == null && d.soil_conductivity == null));
             const emptyCell = `<span style="color: #94a3b8; font-weight: 600;">--</span>`;
 
             const sHum = d.soil_moisture != null ? d.soil_moisture : d.soil_humidity;
@@ -2506,7 +2525,7 @@ function renderUI(skipDayFilter = false) {
                 dateStr = dt.toLocaleDateString('en-GB');
                 timeStr = dt.toLocaleTimeString('en-US', { hour: '2-digit', minute:'2-digit' });
             }
-            const isMissing = Boolean(d.isMissing || (d.temperature == null && d.humidity == null && d.pressure == null && d.uv_index == null && d.solar_radiation == null));
+            const isMissing = Boolean(d.isMissing || (d.temperature == null && d.humidity == null && d.pressure == null && d.uv_index == null && d.solar_radiation == null && d.wind_speed == null && d.wind_gust == null && d.rain_gauge == null));
             const emptyCell = `<span style="color: #94a3b8; font-weight: 600;">--</span>`;
 
             const tempCell = (d.temperature != null && d.temperature !== '') 

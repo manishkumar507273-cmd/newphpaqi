@@ -1363,7 +1363,7 @@ switch ($action) {
             $lim = isset($_GET['limit']) ? intval($_GET['limit']) : 500;
         }
 
-        $ckey   = "history_bulk_node_{$reqNode}_" . md5($date . '_' . $days . '_' . $lim);
+        $ckey   = "history_bulk_v2_node_{$reqNode}_" . md5($date . '_' . $days . '_' . $lim);
         $ttl    = $is_today ? 15 : 300; // 15s TTL for today so live telemetry updates dynamically
         $cached = cacheGet($ckey, $ttl);
         if ($cached !== null) { echo json_encode($cached); break; }
@@ -1371,6 +1371,7 @@ switch ($action) {
         $n2HistUrlBase = $supabaseUrlNode2 ?: ($get_v_env('SUPABASE_URL_NODE2') ?: ($get_v_env('VITE_SUPABASE_URL_NODE2') ?: 'https://nahabhzcaeppbteuxogg.supabase.co'));
         $n2HistKey     = $supabaseKeyNode2 ?: ($get_v_env('SUPABASE_KEY_NODE2') ?: ($get_v_env('SUPABASE_ANON_KEY_NODE2') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ'));
         $n2Filter      = str_replace('timestamp_hour', 'timestamp', $filter);
+        $liveLimN2     = ($days > 1) ? 1500 : 1000;
 
         $urls = [
             'aqi'     => "{$supabaseUrl}/rest/v1/{$TABLE_AQI_HISTORICAL}?order={$tsCol}.desc&limit={$lim}{$filter}",
@@ -1381,11 +1382,11 @@ switch ($action) {
         $raw = fetchParallel($urls, $supabaseKey);
         $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_NODE2?select=*&order=timestamp.desc&limit={$lim}{$n2Filter}", $n2HistKey);
         if (empty($rawOther)) {
-            $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=id.desc&limit=500", $n2HistKey);
+            $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=timestamp.desc&limit={$liveLimN2}{$n2Filter}", $n2HistKey);
         }
 
         if ($isNode2 && empty($raw['weather'])) {
-            $raw['weather'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?order={$tsCol}.desc&limit={$lim}", $supabaseKey);
+            $raw['weather'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?order={$tsCol}.desc&limit={$liveLimN2}{$filter}", $supabaseKey);
         }
 
         $res = ['status' => 'success', 'node' => $reqNode, 'aqi' => [], 'weather' => [], 'other_weather' => []];

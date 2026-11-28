@@ -13,7 +13,7 @@ const CACHE_TTL = 30000; // 30 seconds cache
 const STORAGE_KEYS = {
     BULK: 'smartairnet_bulk_telemetry',
     FORECAST: 'smartairnet_forecast_payload',
-    HIST_PREFIX: 'smartairnet_hist_'
+    HIST_PREFIX: 'smartairnet_hist_v2_'
 };
 window.STORAGE_KEYS = STORAGE_KEYS;
 
@@ -844,9 +844,10 @@ async function fetchHistoryBulk(queryDate, days = 1, force = false, explicitNode
         let weatherList = Array.isArray(weatherRaw) ? weatherRaw.map(formatWeatherReadingClient).filter(Boolean) : [];
         let otherWeatherList = Array.isArray(otherWeatherRaw) ? otherWeatherRaw.map(formatWeatherReadingClient).filter(Boolean) : [];
 
+        const liveLimN2 = days > 1 ? 1500 : 1000;
         if (otherWeatherList.length === 0) {
             try {
-                const fbOtherRes = await fetch(`${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=id.desc&limit=500`, { headers: headersN2 });
+                const fbOtherRes = await fetch(`${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=timestamp.desc&limit=${liveLimN2}${filterN2}`, { headers: headersN2 });
                 if (fbOtherRes.ok) {
                     const fbOtherJson = await fbOtherRes.json();
                     if (Array.isArray(fbOtherJson) && fbOtherJson.length > 0) {
@@ -856,10 +857,10 @@ async function fetchHistoryBulk(queryDate, days = 1, force = false, explicitNode
             } catch (e) {}
         }
 
-        // For Node 2: If weatherList is empty (SOIL_NODE2 historical table empty), fall back to recent SOIL_LIVE_NODE2
+        // For Node 2: If weatherList is empty (SOIL_NODE2 historical table empty), fall back to full-window SOIL_LIVE_NODE2
         if (isNode2 && weatherList.length === 0) {
             try {
-                const fbSoilUrl = `${cfg.url}/rest/v1/${cfg.tableWeatherLive}?order=id.desc&limit=60`;
+                const fbSoilUrl = `${cfg.url}/rest/v1/${cfg.tableWeatherLive}?order=timestamp.desc&limit=${liveLimN2}${filterN2}`;
                 const fbRes = await fetch(fbSoilUrl, { headers });
                 if (fbRes.ok) {
                     const fbJson = await fbRes.json();

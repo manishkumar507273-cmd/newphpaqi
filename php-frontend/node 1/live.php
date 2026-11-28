@@ -1618,8 +1618,8 @@ $init_border_colors = [
   .compass-widget-wrap {
     grid-column: 1 !important;
     grid-row: 1 !important;
-    width: 62px !important;
-    height: 62px !important;
+    width: 82px !important;
+    height: 82px !important;
     flex-shrink: 0 !important;
     margin: 0 auto !important;
   }
@@ -1632,7 +1632,7 @@ $init_border_colors = [
     grid-row: 1 / 3 !important;
     display: block !important;
     width: 1px !important;
-    height: 76px !important;
+    height: 88px !important;
     background: rgba(255,255,255,0.18) !important;
     align-self: center !important;
   }
@@ -1640,8 +1640,8 @@ $init_border_colors = [
     grid-column: 3 !important;
     grid-row: 1 !important;
     display: flex !important;
-    width: 46px !important;
-    height: 62px !important;
+    width: 56px !important;
+    height: 82px !important;
     flex-shrink: 0 !important;
     align-items: center !important;
     justify-content: center !important;
@@ -1715,9 +1715,12 @@ $init_border_colors = [
     font-size: 18px !important;
     line-height: 1.1 !important;
   }
+  .weather-card-precip > div:first-child {
+    gap: 6px !important;
+  }
   .weather-precip-icon-wrap {
-    width: 36px !important;
-    height: 36px !important;
+    width: 58px !important;
+    height: 50px !important;
     border-radius: 10px !important;
   }
   .weather-soil-icon-wrap {
@@ -3203,8 +3206,8 @@ body.soil-backdrop-active header {
       <div class="weather-row-full" style="width: 100%;">
         <div class="weather-card-dark weather-card-wind" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; box-sizing: border-box;">
           <!-- Left: Compass Widget -->
-          <div class="compass-widget-wrap" style="position: relative; width: 84px; height: 84px; flex-shrink: 0;">
-            <svg viewBox="0 0 100 100" style="width: 100%; height: 100%;">
+          <div class="compass-widget-wrap" style="position: relative; width: 116px; height: 116px; flex-shrink: 0;">
+            <svg viewBox="8 8 84 84" style="width: 100%; height: 100%;">
               <circle cx="50" cy="50" r="34" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1.6" stroke-dasharray="2 3.5" />
               <line x1="50" y1="29" x2="50" y2="38" stroke="rgba(255,255,255,0.7)" stroke-width="1.8" stroke-linecap="round" />
               <line x1="50" y1="62" x2="50" y2="71" stroke="rgba(255,255,255,0.7)" stroke-width="1.8" stroke-linecap="round" />
@@ -3235,7 +3238,7 @@ body.soil-backdrop-active header {
 
             <div class="weather-wind-divider" style="width: 1px; height: 50px; background: rgba(255,255,255,0.18);"></div>
 
-            <div class="wind-turbine-wrap" style="width: 50px; height: 75px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+            <div class="wind-turbine-wrap" style="width: 66px; height: 96px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
               <svg viewBox="0 0 60 90" style="width: 100%; height: 100%; overflow: visible;">
                 <path d="M28 85 L29 36 L31 36 L32 85 Z" fill="#94a3b8" opacity="0.8" />
                 <path d="M24 85 L36 85" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" />
@@ -3320,8 +3323,8 @@ body.soil-backdrop-active header {
         <!-- Card 3B: Precipitation -->
         <div class="weather-card-dark weather-card-precip" style="display: flex; flex-direction: column; justify-content: space-between; min-height: 140px;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 14px;">
-            <div class="weather-precip-icon-wrap" style="width: 72px; height: 56px; flex-shrink: 0;">
-              <svg viewBox="0 0 84 62" style="width: 100%; height: 100%; overflow: visible;">
+            <div class="weather-precip-icon-wrap" style="width: 112px; height: 92px; flex-shrink: 0;">
+              <svg viewBox="10 6 54 48" style="width: 100%; height: 100%; overflow: visible;">
                 <circle cx="16" cy="27" r="1.5" fill="#ffffff" opacity="0.85" />
                 <g class="sun-puff-behind">
                   <circle cx="43" cy="11" r="2.2" fill="#f97316" />

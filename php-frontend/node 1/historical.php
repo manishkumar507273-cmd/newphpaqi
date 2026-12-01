@@ -487,13 +487,7 @@ $init_history_json = 'null';
 
     <!-- Bottom Dynamic Legend Bar (Avg, Max, Min & Latest recorded value) -->
     <div id="leg-bar" class="flex items-center justify-center gap-3 sm:gap-5 flex-wrap mt-3 pt-3 border-t border-slate-700/50 text-xs font-semibold text-slate-300">
-      <div class="flex items-center gap-2">
-        <span id="leg-swatch" style="width: 18px; height: 3.5px; border-radius: 2px; background: #00bfa5; display: inline-block;"></span>
-        <span id="leg-text"><?= $req_subtab === 'soil' ? 'Soil Telemetry (Recorded)' : ($req_subtab === 'weather' ? 'Weather Telemetry (Recorded)' : 'AQI Telemetry (Recorded)') ?></span>
-      </div>
-      <span class="hidden sm:inline text-slate-600" aria-hidden="true">•</span>
       <div id="leg-stats" class="flex items-center justify-center gap-3 sm:gap-4 text-slate-400 font-mono text-[11.5px] flex-wrap">
-        <span>Latest: <strong id="leg-latest-val" class="text-white">--</strong></span>
         <span>Avg: <strong id="leg-avg-val" class="text-white">--</strong></span>
         <span>Max: <strong id="leg-peak-val" class="text-white">--</strong></span>
         <span id="leg-min-item" style="<?= ($req_param === 'rain_gauge') ? 'display: none;' : '' ?>">Min: <strong id="leg-min-val" class="text-white">--</strong></span>

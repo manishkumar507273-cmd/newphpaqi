@@ -3606,13 +3606,13 @@ body.soil-backdrop-active header {
               </div>
             </div>
           </div>
-          <div style="margin-top: 10px; width: 100%;">
-            <div class="live-slider-track" style="height: 5px; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef4444 0%, #f59e0b 30%, #38bdf8 65%, #22c55e 100%); position: relative;">
-              <div id="visibility-slider-dot" style="position: absolute; top: 50%; left: <?= $init_visibility_pct ?>%; transform: translate(-50%, -50%); width: 12px; height: 12px; border-radius: 50%; background: #ffffff; border: 2px solid #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.95); transition: left 1s ease-in-out;"></div>
+          <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 4px;">
+            <div>
+              <span id="visibility-note-status" style="display: inline-block; font-size: 11px; font-weight: 700; color: #7dd3fc; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.28); padding: 2px 8px; border-radius: 999px;"><?= htmlspecialchars($init_visibility_note) ?></span>
             </div>
-          </div>
-          <div class="weather-metric-note" style="margin-top: 10px; font-size: 11.5px; color: #cbd5e1; line-height: 1.35; font-weight: 400;">
-            <span id="visibility-note-status" style="color: #7dd3fc; font-weight: 600;"><?= htmlspecialchars($init_visibility_note) ?></span> · Clear-to-hazy est. (overestimates in rain or dense fog)
+            <div class="weather-metric-note" style="font-size: 11px; color: #94a3b8; line-height: 1.35; font-weight: 400;">
+              Clear-to-hazy est. (overestimates in rain or dense fog)
+            </div>
           </div>
         </div>
       </div>

@@ -67,7 +67,7 @@
     // Prefetch page data on hover/touch
     function prefetchPage(url, force = false) {
         try {
-            const urlObj = new URL(url, window.location.origin);
+            const urlObj = new URL(url, window.location.href);
             const targetPage = urlObj.searchParams.get('page') || 'overview';
             const activeNode = urlObj.searchParams.get('node') || (window.getActiveNode ? window.getActiveNode() : (window.__selectedNode || '1'));
             const currentNode = String(window.__selectedNode || (window.getActiveNode ? window.getActiveNode() : '1'));
@@ -86,7 +86,7 @@
 
             urlObj.searchParams.set('page', targetPage);
             urlObj.searchParams.set('node', activeNode);
-            const fetchQuery = '/?' + urlObj.searchParams.toString();
+            const fetchQuery = urlObj.pathname + '?' + urlObj.searchParams.toString();
             const pfController = new AbortController();
             const pfTimeout = setTimeout(() => { try { pfController.abort(); } catch (e) {} }, 8000);
             const p = fetch(fetchQuery, {
@@ -301,7 +301,7 @@
         let fetchQuery = url;
         let targetTab = '';
         try {
-            const urlObj = new URL(url, window.location.origin);
+            const urlObj = new URL(url, window.location.href);
             targetPage = urlObj.searchParams.get('page') || 'overview';
             if (targetPage === 'weather') targetPage = 'live';
             if (urlObj.searchParams.has('node')) {
@@ -311,7 +311,7 @@
             urlObj.searchParams.set('page', targetPage);
             urlObj.searchParams.set('node', targetNode);
             targetTab = urlObj.searchParams.get('tab') || '';
-            fetchQuery = '/?' + urlObj.searchParams.toString();
+            fetchQuery = urlObj.pathname + '?' + urlObj.searchParams.toString();
         } catch (e) {
             targetPage = 'overview';
         }
@@ -578,7 +578,7 @@
             return;
         }
 
-        if (href.startsWith('?page=') || href.startsWith('./?page=') || (href.startsWith('/') && href.includes('?page='))) {
+        if (href.startsWith('?page=') || href.startsWith('./?page=') || (href.startsWith('?') && href.includes('page=')) || (href.startsWith('/') && href.includes('?page='))) {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             navigateToPage(href);

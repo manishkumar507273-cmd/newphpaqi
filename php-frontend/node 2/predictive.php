@@ -5,7 +5,7 @@
  * and high-visibility AQI advisory alerts.
  */
 if (!isset($page) && empty($_SERVER['HTTP_X_REQUESTED_WITH'])) {
-    header("Location: /?page=predictive");
+    header("Location: ../?page=predictive");
     exit;
 }
 

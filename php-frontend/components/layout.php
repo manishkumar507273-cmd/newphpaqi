@@ -147,6 +147,7 @@ window.FIREBASE_ENV_CONFIG = {
 window.__currentPage = <?= json_encode($current_page) ?>;
 window.__selectedNode = <?= json_encode($active_node_id) ?>;
 window.__nodeConfig = <?= json_encode($active_node_cfg) ?>;
+window.__appBasePath = <?= json_encode(rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/')) ?>;
 
 window.getActiveNode = function() {
     try {
@@ -165,9 +166,9 @@ window.syncNavLinksNode = function(nodeId) {
         document.querySelectorAll('#desktop-nav a[data-nav-link], #mobile-bottom-nav a[data-bottom-nav], #mobile-brand-overview, header a[href*="?page="]').forEach(function(a) {
             var rawHref = a.getAttribute('href');
             if (!rawHref || rawHref.indexOf('?page=') === -1) return;
-            var u = new URL(rawHref, window.location.origin);
+            var u = new URL(rawHref, window.location.href);
             u.searchParams.set('node', nid);
-            a.setAttribute('href', '/?' + u.searchParams.toString());
+            a.setAttribute('href', '?' + u.searchParams.toString());
         });
     } catch(e) {}
 };
@@ -206,7 +207,9 @@ window.switchActiveNode = function(nodeId, ev) {
 
     var url = new URL(window.location.href);
     var activePage = url.searchParams.get('page') || window.__currentPage || 'overview';
-    url.pathname = '/';
+    if (window.__appBasePath !== undefined && url.pathname.indexOf('/index.php') !== -1) {
+        url.pathname = (window.__appBasePath || '') + '/';
+    }
     url.searchParams.set('page', activePage);
     url.searchParams.set('node', nodeId);
     if (nodeId === '1') {
@@ -285,17 +288,21 @@ window.__currentUser = <?= json_encode([
 window.__currentUserEmail = <?= json_encode($is_logged_in ? ($_SESSION['user_email'] ?? '') : '') ?>;
 window.__isTelemetryLive = <?= $is_telemetry_live ? 'true' : 'false' ?>;
 
-// Global API URL resolver so API calls work from any URL path
+// Global API URL resolver so API calls work from any URL path or subdirectory
 window.getApiUrl = function(endpoint) {
     var ep = String(endpoint || '').replace(/^\/?api\//, '').replace(/^\//, '');
     var origin = window.location.origin;
-    var path = window.location.pathname;
-    var base = '';
-    var idx = path.indexOf('/index.php');
-    if (idx !== -1) {
-        base = path.substring(0, idx);
+    var base = (typeof window.__appBasePath === 'string') ? window.__appBasePath : '';
+    if (!base) {
+        var path = window.location.pathname;
+        var idx = path.indexOf('/index.php');
+        if (idx !== -1) {
+            base = path.substring(0, idx);
+        } else {
+            base = path.replace(/\/[^\/]*$/, '');
+        }
     }
-    return origin + (base ? base : '') + '/api/' + ep;
+    return origin + base + '/api/' + ep;
 };
 
 // Global helper to write persistent 1-year auth cookie across browser restarts

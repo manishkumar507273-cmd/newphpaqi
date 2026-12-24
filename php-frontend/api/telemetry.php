@@ -958,14 +958,14 @@ switch ($action) {
         $dtMidnightIst->setTimezone(new DateTimeZone('UTC'));
         $today_utc = $dtMidnightIst->format('Y-m-d\TH:i:s\Z');
 
-        $cachedRainSum = $isNode2 ? null : cacheGet('today_rain_sum_node_' . $reqNode, 60);
+        $cachedRainSum = $isFieldStation ? null : cacheGet('today_rain_sum_node_' . $reqNode, 60);
 
         // Fire parallel requests; omit expensive midnight rain query if cached within 60s
         $fetchUrls = [
             'aqi_hist'     => "{$supabaseUrl}/rest/v1/{$TABLE_AQI_LIVE}?order={$orderColLive}&limit={$lim}",
             'weather_hist' => "{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?select=*&order={$orderColLive}&limit={$lim}",
         ];
-        if (!$isNode2 && $cachedRainSum === null) {
+        if (!$isFieldStation && $cachedRainSum === null) {
             $fetchUrls['today_rain_rows'] = "{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?select=rain_gauge,created_at&created_at=gte.{$today_utc}&rain_gauge=gt.0&order=created_at.desc.nullslast&limit=100";
         }
 
@@ -1094,7 +1094,7 @@ switch ($action) {
         if ($latestOther) {
             if (!$res['weather']) $res['weather'] = $latestOther;
             else {
-                $mergeKeys = $isNode2
+                $mergeKeys = $isFieldStation
                     ? ['pressure', 'uv_index', 'solar_radiation', 'wind_speed', 'wind_gust', 'wind_direction', 'rain_gauge', 'temperature', 'humidity']
                     : ['pressure', 'uv_index', 'solar_radiation'];
                 foreach ($mergeKeys as $ok) {
@@ -1104,7 +1104,7 @@ switch ($action) {
                 }
             }
         }
-        if ($isNode2 && $res['aqi']) {
+        if ($isFieldStation && $res['aqi']) {
             if (!isset($res['weather'])) $res['weather'] = [];
             if (isset($res['aqi']['temperature']) && $res['aqi']['temperature'] !== null) {
                 $res['weather']['temperature'] = $res['aqi']['temperature'];
@@ -1115,7 +1115,7 @@ switch ($action) {
         }
         $res['other_weather'] = $latestOther;
         $res['other_weather_history'] = $otherHist;
-        if ($isNode2 && !empty($otherHist)) {
+        if ($isFieldStation && !empty($otherHist)) {
             foreach ($otherHist as $owItem) {
                 if (isset($owItem['rain_gauge']) && (float)$owItem['rain_gauge'] > 0) {
                     $owEp = strtotime($owItem['timestamp'] ?? ($owItem['created_at'] ?? ''));
@@ -1128,7 +1128,7 @@ switch ($action) {
 
         cacheSet($ckey, $res);
         cacheSet("overview_bulk_node_{$reqNode}", $res);
-        if (!$isNode2) {
+        if ($reqNode === '1') {
             cacheSet('overview_bulk', $res);
             cacheSet('live_bulk_60', $res);
             cacheSet('live_bulk_50', $res);
@@ -1156,13 +1156,13 @@ switch ($action) {
         $dtMidnightIst->setTimezone(new DateTimeZone('UTC'));
         $today_utc = $dtMidnightIst->format('Y-m-d\TH:i:s\Z');
 
-        $cachedRainSum = $isNode2 ? null : cacheGet('today_rain_sum_node_' . $reqNode, 60);
+        $cachedRainSum = $isFieldStation ? null : cacheGet('today_rain_sum_node_' . $reqNode, 60);
 
         $fetchUrls = [
             'aqi_hist'     => "{$supabaseUrl}/rest/v1/{$TABLE_AQI_LIVE}?order={$orderColLive}&limit={$lim}",
             'weather_hist' => "{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?select=*&order={$orderColLive}&limit={$lim}",
         ];
-        if (!$isNode2 && $cachedRainSum === null) {
+        if (!$isFieldStation && $cachedRainSum === null) {
             $fetchUrls['today_rain_rows'] = "{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?select=rain_gauge,created_at&created_at=gte.{$today_utc}&rain_gauge=gt.0&order=created_at.desc.nullslast&limit=100";
         }
 
@@ -1300,7 +1300,7 @@ switch ($action) {
         if ($latestOther) {
             if (!$res['weather']) $res['weather'] = $latestOther;
             else {
-                $mergeKeys = $isNode2
+                $mergeKeys = $isFieldStation
                     ? ['pressure', 'uv_index', 'solar_radiation', 'wind_speed', 'wind_gust', 'wind_direction', 'rain_gauge', 'temperature', 'humidity']
                     : ['pressure', 'uv_index', 'solar_radiation'];
                 foreach ($mergeKeys as $ok) {
@@ -1310,7 +1310,7 @@ switch ($action) {
                 }
             }
         }
-        if ($isNode2 && $res['aqi']) {
+        if ($isFieldStation && $res['aqi']) {
             if (!isset($res['weather'])) $res['weather'] = [];
             if (isset($res['aqi']['temperature']) && $res['aqi']['temperature'] !== null) {
                 $res['weather']['temperature'] = $res['aqi']['temperature'];
@@ -1321,7 +1321,7 @@ switch ($action) {
         }
         $res['other_weather'] = $latestOther;
         $res['other_weather_history'] = $otherHist;
-        if ($isNode2 && !empty($otherHist)) {
+        if ($isFieldStation && !empty($otherHist)) {
             foreach ($otherHist as $owItem) {
                 if (isset($owItem['rain_gauge']) && (float)$owItem['rain_gauge'] > 0) {
                     $owEp = strtotime($owItem['timestamp'] ?? ($owItem['created_at'] ?? ''));
@@ -1334,7 +1334,7 @@ switch ($action) {
 
         if ($res['aqi'] !== null || $res['weather'] !== null) {
             cacheSet($ckey, $res);
-            if (!$isNode2) {
+            if ($reqNode === '1') {
                 cacheSet('overview_bulk', $res);
                 cacheSet('live_bulk_60', $res);
                 cacheSet('live_bulk_50', $res);

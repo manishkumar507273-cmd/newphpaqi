@@ -10,12 +10,18 @@ if (!function_exists('smartairnet_get_available_nodes')) {
         if ($nodes === null) {
             $node1_path = __DIR__ . '/../node 1/config.php';
             $node2_path = __DIR__ . '/../node 2/config.php';
+            $node3_path = __DIR__ . '/../node 3/config.php';
+            $node4_path = __DIR__ . '/../node 4/config.php';
 
             $node1 = file_exists($node1_path) ? require $node1_path : [];
             $node2 = file_exists($node2_path) ? require $node2_path : [];
+            $node3 = file_exists($node3_path) ? require $node3_path : [];
+            $node4 = file_exists($node4_path) ? require $node4_path : [];
             $nodes = [
                 '1' => $node1,
                 '2' => $node2,
+                '3' => $node3,
+                '4' => $node4,
             ];
         }
         return $nodes;
@@ -24,7 +30,7 @@ if (!function_exists('smartairnet_get_available_nodes')) {
 
 if (!function_exists('smartairnet_get_active_node_id')) {
     function smartairnet_get_active_node_id(): string {
-        $allowed = ['1', '2'];
+        $allowed = ['1', '2', '3', '4'];
         // 1. Query parameter has highest priority (?node=1 or ?node=2)
         if (isset($_GET['node']) && in_array(trim((string)$_GET['node']), $allowed, true)) {
             $node = trim((string)$_GET['node']);

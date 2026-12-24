@@ -1236,7 +1236,10 @@ async function refreshData(isSilent = false, forceNetwork = false) {
             window.updateGlobalLiveBadge(isLive, isLive ? 'Live telemetry streaming from cloud' : 'Sensor node offline: No live telemetry received in cloud for >90 mins');
         }
         if (window.evaluateAndSyncLiveBadge) {
-            window.evaluateAndSyncLiveBadge(bulkData ? (bulkData.aqi || bulkData.weather) : null);
+            const newestReading = (aqiDate && weatherDate)
+                ? (aqiDate.getTime() >= weatherDate.getTime() ? bulkData.aqi : bulkData.weather)
+                : ((bulkData && bulkData.aqi) || (bulkData && bulkData.weather) || null);
+            window.evaluateAndSyncLiveBadge(newestReading);
         }
 
         const ovBanner = document.getElementById('overview-offline-banner');

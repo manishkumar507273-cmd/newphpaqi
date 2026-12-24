@@ -45,6 +45,10 @@ foreach ($env_paths as $ep) {
             if (strpos($line, '=') !== false) {
                 list($k, $v) = explode('=', $line, 2);
                 $k = trim($k); $v = trim($v);
+                if ($k !== '' && !isset($_ENV[$k])) {
+                    $_ENV[$k] = $v;
+                    @putenv("$k=$v");
+                }
                 if (($k === 'VITE_SUPABASE_URL' || $k === 'SUPABASE_URL') && $v) $supabaseUrlNode1 = $v;
                 if (($k === 'VITE_SUPABASE_ANON_KEY' || $k === 'SUPABASE_KEY') && $v) $supabaseKeyNode1 = $v;
                 if (($k === 'VITE_SUPABASE_URL_NODE2' || $k === 'SUPABASE_URL_NODE2') && $v) $supabaseUrlNode2 = $v;
@@ -74,6 +78,17 @@ if ($is_node_2) {
     $TABLE_AQI_HISTORICAL = 'AQI_NODE2';
     $TABLE_WEATHER_LIVE = 'SOIL_LIVE_NODE2';
     $TABLE_WEATHER_HIST = 'SOIL_NODE2';
+} elseif ($active_node === '3' || $active_node === '4') {
+    $nSuffix = ($active_node === '4') ? 'NODE4' : 'NODE3';
+    $supabaseUrl = $_ENV["SUPABASE_URL_{$nSuffix}"] ?? (getenv("SUPABASE_URL_{$nSuffix}") ?: ($active_node_config['supabase']['url'] ?? ''));
+    $supabaseKey = $_ENV["SUPABASE_ANON_KEY_{$nSuffix}"] ?? (getenv("SUPABASE_ANON_KEY_{$nSuffix}") ?: ($_ENV["VITE_SUPABASE_ANON_KEY_{$nSuffix}"] ?? (getenv("VITE_SUPABASE_ANON_KEY_{$nSuffix}") ?: ($active_node_config['supabase']['anon_key'] ?? ''))));
+    if (!$supabaseKey) {
+        $supabaseKey = $_ENV["SUPABASE_KEY_{$nSuffix}"] ?? (getenv("SUPABASE_KEY_{$nSuffix}") ?: ($active_node_config['supabase']['secret_key'] ?? ''));
+    }
+    $TABLE_AQI_LIVE = $_ENV["TABLE_AQI_LIVE_{$nSuffix}"] ?? ($active_node_config['tables']['aqi_live'] ?? '');
+    $TABLE_AQI_HISTORICAL = $_ENV["TABLE_AQI_HISTORICAL_{$nSuffix}"] ?? ($active_node_config['tables']['aqi_historical'] ?? '');
+    $TABLE_WEATHER_LIVE = $_ENV["TABLE_WEATHER_LIVE_{$nSuffix}"] ?? ($active_node_config['tables']['weather_live'] ?? '');
+    $TABLE_WEATHER_HIST = $_ENV["TABLE_WEATHER_HISTORICAL_{$nSuffix}"] ?? ($active_node_config['tables']['weather_historical'] ?? '');
 } else {
     $supabaseUrl = $supabaseUrlNode1;
     $supabaseKey = $supabaseKeyNode1;
@@ -294,7 +309,7 @@ if (in_array($page, $protected_pages) && !$is_logged_in) {
 if ($is_ajax) {
     @ini_set('display_errors', '0');
     ob_start();
-    $node_folder = ($active_node_id === '2') ? 'node 2' : 'node 1';
+    $node_folder = ($active_node_id === '4') ? 'node 4' : (($active_node_id === '3') ? 'node 3' : (($active_node_id === '2') ? 'node 2' : 'node 1'));
     $page_file = __DIR__ . '/' . $node_folder . '/' . $page . '.php';
     if (file_exists($page_file)) {
         include $page_file;
@@ -391,7 +406,17 @@ if ($is_ajax) {
     <?php
     $initial_overview_json = 'null';
     $cache_dir = sys_get_temp_dir() . '/smartairnet_cache';
-    $candidates = $is_node_2 ? [
+    $candidates = ($active_node === '4') ? [
+        $cache_dir . '/' . md5('overview_bulk_node_4') . '.json',
+        $cache_dir . '/' . md5('live_bulk_node_4_60') . '.json',
+        $cache_dir . '/' . md5('live_bulk_node_4_50') . '.json',
+        $cache_dir . '/last_known_hero_node_4.json',
+    ] : (($active_node === '3') ? [
+        $cache_dir . '/' . md5('overview_bulk_node_3') . '.json',
+        $cache_dir . '/' . md5('live_bulk_node_3_60') . '.json',
+        $cache_dir . '/' . md5('live_bulk_node_3_50') . '.json',
+        $cache_dir . '/last_known_hero_node_3.json',
+    ] : ($is_node_2 ? [
         $cache_dir . '/' . md5('overview_bulk_node_2') . '.json',
         $cache_dir . '/' . md5('live_bulk_node_2_60') . '.json',
         $cache_dir . '/' . md5('live_bulk_node_2_50') . '.json',
@@ -401,7 +426,7 @@ if ($is_ajax) {
         $cache_dir . '/' . md5('live_bulk_60') . '.json',
         $cache_dir . '/' . md5('live_bulk_50') . '.json',
         $cache_dir . '/last_known_hero.json',
-    ];
+    ]));
     $best_epoch = 0;
     foreach ($candidates as $cf) {
         if (file_exists($cf) && (time() - filemtime($cf)) < 180) {

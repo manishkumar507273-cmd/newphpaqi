@@ -64,6 +64,10 @@ foreach ($env_paths as $env_path) {
                 list($name, $value) = explode('=', $line, 2);
                 $name  = trim($name);
                 $value = trim($value);
+                if ($name !== '' && !isset($_ENV[$name])) {
+                    $_ENV[$name] = $value;
+                    @putenv("$name=$value");
+                }
                 if (($name === 'VITE_SUPABASE_URL'      || $name === 'SUPABASE_URL')            && empty($supabaseUrlNode1)) $supabaseUrlNode1 = $value;
                 if (($name === 'VITE_SUPABASE_ANON_KEY' || $name === 'SUPABASE_KEY')            && empty($supabaseKeyNode1)) $supabaseKeyNode1 = $value;
                 if (($name === 'VITE_SUPABASE_URL_NODE2' || $name === 'SUPABASE_URL_NODE2')     && empty($supabaseUrlNode2)) $supabaseUrlNode2 = $value;
@@ -87,6 +91,14 @@ if ($isNode2) {
     $TABLE_AQI_HISTORICAL  = $get_v_env('TABLE_AQI_HISTORICAL_NODE2') ?: ($nodeConfig['tables']['aqi_historical'] ?? 'AQI_NODE2');
     $TABLE_WEATHER_LIVE    = $get_v_env('TABLE_WEATHER_LIVE_NODE2') ?: ($get_v_env('TABLE_SOIL_LIVE_NODE2') ?: ($nodeConfig['tables']['weather_live'] ?? 'SOIL_LIVE_NODE2'));
     $TABLE_WEATHER_HIST    = $get_v_env('TABLE_WEATHER_HISTORICAL_NODE2') ?: ($get_v_env('TABLE_SOIL_HISTORICAL_NODE2') ?: ($nodeConfig['tables']['weather_historical'] ?? 'SOIL_NODE2'));
+} elseif ($reqNode === '3' || $reqNode === '4') {
+    $nSuffix = ($reqNode === '4') ? 'NODE4' : 'NODE3';
+    $supabaseUrl = $get_v_env("SUPABASE_URL_{$nSuffix}") ?: ($get_v_env("VITE_SUPABASE_URL_{$nSuffix}") ?: ($nodeConfig['supabase']['url'] ?? ''));
+    $supabaseKey = $get_v_env("SUPABASE_KEY_{$nSuffix}") ?: ($get_v_env("SUPABASE_ANON_KEY_{$nSuffix}") ?: ($get_v_env("VITE_SUPABASE_ANON_KEY_{$nSuffix}") ?: (!empty($nodeConfig['supabase']['secret_key']) ? $nodeConfig['supabase']['secret_key'] : ($nodeConfig['supabase']['anon_key'] ?? ''))));
+    $TABLE_AQI_LIVE        = $get_v_env("TABLE_AQI_LIVE_{$nSuffix}") ?: ($nodeConfig['tables']['aqi_live'] ?? "AQI_LIVE_{$nSuffix}");
+    $TABLE_AQI_HISTORICAL  = $get_v_env("TABLE_AQI_HISTORICAL_{$nSuffix}") ?: ($nodeConfig['tables']['aqi_historical'] ?? "AQI_{$nSuffix}");
+    $TABLE_WEATHER_LIVE    = $get_v_env("TABLE_WEATHER_LIVE_{$nSuffix}") ?: ($get_v_env("TABLE_SOIL_LIVE_{$nSuffix}") ?: ($nodeConfig['tables']['weather_live'] ?? "SOIL_LIVE_{$nSuffix}"));
+    $TABLE_WEATHER_HIST    = $get_v_env("TABLE_WEATHER_HISTORICAL_{$nSuffix}") ?: ($get_v_env("TABLE_SOIL_HISTORICAL_{$nSuffix}") ?: ($nodeConfig['tables']['weather_historical'] ?? "SOIL_{$nSuffix}"));
 } else {
     $supabaseUrl = $supabaseUrlNode1 ?: ($get_v_env('VITE_SUPABASE_URL') ?: $get_v_env('SUPABASE_URL'));
     $supabaseKey = $supabaseKeyNode1 ?: ($get_v_env('VITE_SUPABASE_ANON_KEY') ?: $get_v_env('SUPABASE_KEY'));
@@ -96,8 +108,9 @@ if ($isNode2) {
     $TABLE_WEATHER_HIST    = $get_v_env('TABLE_WEATHER_HISTORICAL') ?: ($nodeConfig['tables']['weather_historical'] ?? 'WEATHER_NODE1');
 }
 
-$orderColLive = $isNode2 ? 'id.desc' : 'created_at.desc.nullslast';
-$orderColHist = $isNode2 ? 'timestamp.desc.nullslast' : 'timestamp_hour.desc';
+$isFieldStation = in_array($reqNode, ['2', '3', '4'], true);
+$orderColLive = $isFieldStation ? 'id.desc' : 'created_at.desc.nullslast';
+$orderColHist = $isFieldStation ? 'timestamp.desc.nullslast' : 'timestamp_hour.desc';
 
 $action = isset($_GET['action']) ? $_GET['action'] : '';
 $limit  = isset($_GET['limit'])  ? intval($_GET['limit'])  : 50;
@@ -1347,7 +1360,7 @@ switch ($action) {
         if (!$date) $date = $today_ist;
         $is_today = (!$date || ($date === $today_ist && $days === 1));
         $filter = '';
-        $tsCol = $isNode2 ? 'timestamp' : 'timestamp_hour';
+        $tsCol = $isFieldStation ? 'timestamp' : 'timestamp_hour';
 
         if ($days > 1) {
             $start_date = date('Y-m-d', strtotime($date . ' -' . $days . ' days'));
@@ -1385,7 +1398,10 @@ switch ($action) {
             $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=timestamp.desc&limit={$liveLimN2}{$n2Filter}", $n2HistKey);
         }
 
-        if ($isNode2 && empty($raw['weather'])) {
+        if ($isFieldStation && empty($raw['aqi'])) {
+            $raw['aqi'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_AQI_LIVE}?order={$tsCol}.desc&limit={$liveLimN2}{$filter}", $supabaseKey);
+        }
+        if ($isFieldStation && empty($raw['weather'])) {
             $raw['weather'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?order={$tsCol}.desc&limit={$liveLimN2}{$filter}", $supabaseKey);
         }
 

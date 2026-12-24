@@ -176,13 +176,8 @@ window.switchActiveNode = function(nodeId, ev) {
     if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     if (nodeId !== '1' && nodeId !== '2' && nodeId !== '3' && nodeId !== '4') nodeId = '1';
-    try {
-        localStorage.setItem('smartairnet_selected_node', nodeId);
-        var isSecure = (window.location.protocol === 'https:') ? '; Secure' : '';
-        document.cookie = "smartairnet_selected_node=" + nodeId + "; path=/; max-age=" + (365 * 86400) + "; SameSite=Lax" + isSecure;
-    } catch(e) {}
 
-    // Close dropdown menus & show immediate transition feedback
+    // Close dropdown menus immediately
     try {
         ['node-dropdown-menu', 'mobile-node-dropdown-menu'].forEach(function(id) {
             var m = document.getElementById(id);
@@ -192,16 +187,74 @@ window.switchActiveNode = function(nodeId, ev) {
             var c = document.getElementById(id);
             if (c) c.style.transform = 'rotate(0deg)';
         });
-        document.body.style.cursor = 'wait';
-        var pb = document.getElementById('page-progress-bar');
-        if (pb) {
-            pb.style.opacity = '1';
-            pb.style.width = '55%';
+    } catch(e) {}
+
+    // If user clicked the already-active station, do nothing
+    var currentActive = String(window.getActiveNode ? window.getActiveNode() : (window.__selectedNode || '1'));
+    if (String(nodeId) === currentActive) return;
+
+    try {
+        localStorage.setItem('smartairnet_selected_node', nodeId);
+        var isSecure = (window.location.protocol === 'https:') ? '; Secure' : '';
+        document.cookie = "smartairnet_selected_node=" + nodeId + "; path=/; max-age=" + (365 * 86400) + "; SameSite=Lax" + isSecure;
+    } catch(e) {}
+
+    // Instant visual feedback: update trigger text, fade content, show smooth frosted pill
+    try {
+        var stationName = nodeId === '1' ? 'Station 1 (SMVITM)' : ('Station ' + nodeId + ' (Field Station)');
+        var dtLabel = document.querySelector('#node-dropdown-trigger span:nth-of-type(2)');
+        if (dtLabel) {
+            dtLabel.innerHTML = nodeId === '1'
+                ? 'Station 1<span class="desktop-station-suffix"> (SMVITM)</span>'
+                : 'Station ' + nodeId + '<span class="desktop-station-suffix"> (Field Station)</span>';
         }
+        var mbLabel = document.querySelector('#mobile-node-dropdown-trigger span:nth-of-type(2)');
+        if (mbLabel) {
+            mbLabel.innerHTML = nodeId === '1'
+                ? 'Station 1<span class="hidden sm:inline"> (SMVITM)</span>'
+                : 'Station ' + nodeId + '<span class="hidden sm:inline"> (Field Station)</span>';
+        }
+
         if (window.__apiCache) {
             window.__apiCache.liveBulk = null;
             window.__apiCache.overviewBulk = null;
         }
+        window.syncNavLinksNode && window.syncNavLinksNode(nodeId);
+
+        var pb = document.getElementById('page-progress-bar');
+        if (pb) {
+            pb.style.transition = 'width 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease';
+            pb.style.opacity = '1';
+            pb.style.width = '78%';
+        }
+
+        var contentWrap = document.getElementById('page-content-wrapper');
+        if (contentWrap) {
+            contentWrap.style.transition = 'opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease';
+            contentWrap.style.opacity = '0.25';
+            contentWrap.style.transform = 'translateY(6px)';
+            contentWrap.style.filter = 'blur(2px)';
+            contentWrap.style.pointerEvents = 'none';
+        }
+
+        var existingOverlay = document.getElementById('station-switch-overlay');
+        if (existingOverlay) existingOverlay.remove();
+
+        if (!document.getElementById('station-switch-style')) {
+            var st = document.createElement('style');
+            st.id = 'station-switch-style';
+            st.textContent = '@keyframes stationSwitchSpin{to{transform:rotate(360deg)}}@keyframes stationSwitchIn{from{opacity:0;transform:translate(-50%,-46%) scale(0.96)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}';
+            document.head.appendChild(st);
+        }
+
+        var overlay = document.createElement('div');
+        overlay.id = 'station-switch-overlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(248,250,252,0.42);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);pointer-events:all;transition:opacity 0.18s ease;';
+        overlay.innerHTML = '<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;padding:12px 20px;border-radius:999px;background:rgba(15,23,42,0.92);color:#f8fafc;font-family:var(--font-sans,system-ui,sans-serif);font-size:13px;font-weight:700;letter-spacing:-0.01em;box-shadow:0 18px 40px rgba(15,23,42,0.28);border:1px solid rgba(255,255,255,0.14);white-space:nowrap;animation:stationSwitchIn 0.18s cubic-bezier(0.16,1,0.3,1) both;">' +
+            '<span style="width:16px;height:16px;border-radius:50%;border:2.2px solid rgba(255,255,255,0.22);border-top-color:#00d6b9;animation:stationSwitchSpin 0.65s linear infinite;flex-shrink:0;"></span>' +
+            '<span>Switching to ' + stationName + '…</span>' +
+            '</div>';
+        document.body.appendChild(overlay);
     } catch(e) {}
 
     var url = new URL(window.location.href);
@@ -213,7 +266,10 @@ window.switchActiveNode = function(nodeId, ev) {
         if (url.searchParams.get('tab') === 'soil') url.searchParams.delete('tab');
         if (String(url.searchParams.get('param') || '').indexOf('soil_') === 0) url.searchParams.delete('param');
     }
-    window.location.assign(url.toString());
+    var targetUrl = url.toString();
+    setTimeout(function() {
+        window.location.assign(targetUrl);
+    }, 90);
 };
 
 window.toggleNodeDropdown = function(e, target) {

@@ -675,8 +675,8 @@ async function fetchLiveBulk(forceNetwork = false) {
             const otherWeatherHist = Array.isArray(otherWeatherRawList) ? otherWeatherRawList.map(formatWeatherReadingClient).filter(Boolean) : [];
 
             const latestAqi = aqiHist[0] || null;
-            let latestWeather = weatherHist[0] || null;
-            let latestOtherWeather = otherWeatherHist[0] || null;
+            let latestWeather = weatherHist[0] ? { ...weatherHist[0] } : null;
+            let latestOtherWeather = otherWeatherHist[0] ? { ...otherWeatherHist[0] } : null;
 
             // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi fallback for Node 2 weather sensors
             if (isNode2 && TEMP_UDUPI_WEATHER_ENABLED) {

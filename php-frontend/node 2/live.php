@@ -5596,8 +5596,11 @@ async function refreshDashboard(forceNetwork = false) {
             ));
             let soilTimeStr = '--';
             let isSoilOffline = !hasSoilData;
-            if (w && (w.timestamp || w.created_at)) {
-                const sRawTs = w.timestamp || w.created_at;
+            const soilRefRow = (bulkData && Array.isArray(bulkData.weather_history) && bulkData.weather_history[0])
+                ? bulkData.weather_history[0]
+                : ((window.weatherHistory && window.weatherHistory[0]) ? window.weatherHistory[0] : w);
+            if (soilRefRow && (soilRefRow.timestamp || soilRefRow.created_at)) {
+                const sRawTs = soilRefRow.timestamp || soilRefRow.created_at;
                 const sDate = (typeof safeParseDate === 'function') ? safeParseDate(sRawTs) : new Date(sRawTs);
                 if (sDate && !isNaN(sDate.getTime())) {
                     const diffMins = Math.floor((Date.now() - sDate.getTime()) / 60000);

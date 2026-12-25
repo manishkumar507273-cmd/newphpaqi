@@ -32,7 +32,7 @@ function setLocalCache(key, data) {
     try {
         if (!data) return;
         localStorage.setItem(key, JSON.stringify(data));
-    } catch (e) {}
+    } catch (e) { }
 }
 window.setLocalCache = setLocalCache;
 
@@ -54,7 +54,7 @@ window.setLocalCache = setLocalCache;
         if (cachedForecast && cachedForecast.hourly && !window.__forecastCache) {
             window.__forecastCache = cachedForecast;
         }
-    } catch (e) {}
+    } catch (e) { }
 })();
 
 // CPCB Calibration Logic
@@ -323,9 +323,9 @@ function formatRawReadingClient(raw) {
     const tsRaw = raw.timestamp_hour || raw.created_at || raw.timestamp || null;
     const rawPm25 = (raw.pm25 != null && raw.pm25 !== '') ? Number(raw.pm25) : ((raw['pm2.5'] != null && raw['pm2.5'] !== '') ? Number(raw['pm2.5']) : ((raw.pm2_5 != null && raw.pm2_5 !== '') ? Number(raw.pm2_5) : null));
     const rawPm10 = (raw.pm10 != null && raw.pm10 !== '') ? Number(raw.pm10) : null;
-    const rawCo   = (raw.co != null && raw.co !== '') ? Number(raw.co) : null;
-    const rawO3   = (raw.o3 != null && raw.o3 !== '') ? Number(raw.o3) : null;
-    const rawNo2  = (raw.no2 != null && raw.no2 !== '') ? Number(raw.no2) : null;
+    const rawCo = (raw.co != null && raw.co !== '') ? Number(raw.co) : null;
+    const rawO3 = (raw.o3 != null && raw.o3 !== '') ? Number(raw.o3) : null;
+    const rawNo2 = (raw.no2 != null && raw.no2 !== '') ? Number(raw.no2) : null;
 
     let cpcb_aqi = 0;
     let dom = 'PM2.5';
@@ -343,9 +343,9 @@ function formatRawReadingClient(raw) {
         const subIndices = {
             pm25: rawPm25 != null ? calcSubindex('pm25', rawPm25) : 0,
             pm10: rawPm10 != null ? calcSubindex('pm10', rawPm10) : 0,
-            co:   rawCo != null ? calcSubindex('co', rawCo) : 0,
-            no2:  rawNo2 != null ? calcSubindex('no2', rawNo2) : 0,
-            o3:   rawO3 != null ? calcSubindex('o3', rawO3) : 0,
+            co: rawCo != null ? calcSubindex('co', rawCo) : 0,
+            no2: rawNo2 != null ? calcSubindex('no2', rawNo2) : 0,
+            o3: rawO3 != null ? calcSubindex('o3', rawO3) : 0,
         };
         let domKey = 'pm25';
         let maxVal = -1;
@@ -435,6 +435,112 @@ function formatWeatherReadingClient(raw) {
 }
 window.formatWeatherReadingClient = formatWeatherReadingClient;
 
+// [TEMP_UDUPI_WEATHER_START] Temporary Open-Meteo Udupi fallback for Node 2 weather sensors.
+// To disable instantly: set TEMP_UDUPI_WEATHER_ENABLED = false.
+// To remove later: delete this block and the two [TEMP_UDUPI_WEATHER] hooks below.
+const TEMP_UDUPI_WEATHER_ENABLED = true;
+async function fetchTempUdupiWeatherClient() {
+    if (!TEMP_UDUPI_WEATHER_ENABLED) return null;
+    try {
+        const cachedRaw = localStorage.getItem('temp_udupi_open_meteo_v1');
+        if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached && cached.fetchedAt && (Date.now() - cached.fetchedAt) < 60000 && cached.current && Array.isArray(cached.minutely)) {
+                return cached;
+            }
+        }
+    } catch (e) { }
+    try {
+        const url = 'https://api.open-meteo.com/v1/forecast?latitude=13.3409&longitude=74.7421'
+            + '&current=rain,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,shortwave_radiation'
+            + '&hourly=rain,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,shortwave_radiation'
+            + '&timezone=Asia%2FKolkata&past_days=1&forecast_days=1';
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data || !data.current) return null;
+        const c = data.current;
+        const currentTs = c.time ? `${c.time}:00+05:30` : new Date().toISOString();
+        const current = {
+            timestamp: currentTs,
+            created_at: currentTs,
+            rain_gauge: c.rain != null ? Number(Number(c.rain).toFixed(2)) : null,
+            pressure: c.pressure_msl != null ? Number(Number(c.pressure_msl).toFixed(1)) : null,
+            wind_speed: c.wind_speed_10m != null ? Number(Number(c.wind_speed_10m).toFixed(1)) : null,
+            wind_direction: c.wind_direction_10m != null ? Math.round(Number(c.wind_direction_10m)) : null,
+            wind_gust: c.wind_gusts_10m != null ? Number(Number(c.wind_gusts_10m).toFixed(1)) : null,
+            uv_index: c.uv_index != null ? Number(Number(c.uv_index).toFixed(1)) : null,
+            solar_radiation: c.shortwave_radiation != null ? Number(Number(c.shortwave_radiation).toFixed(1)) : null,
+            _source: 'open-meteo-udupi-temp'
+        };
+        const h = data.hourly || {};
+        const times = Array.isArray(h.time) ? h.time : [];
+        const nowIst = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 16);
+        const hourly = [];
+        for (let i = 0; i < times.length; i++) {
+            if (times[i] > nowIst) continue;
+            const tsIso = `${times[i]}:00+05:30`;
+            hourly.push({
+                timestamp: tsIso,
+                created_at: tsIso,
+                rain_gauge: h.rain && h.rain[i] != null ? Number(Number(h.rain[i]).toFixed(2)) : null,
+                pressure: h.pressure_msl && h.pressure_msl[i] != null ? Number(Number(h.pressure_msl[i]).toFixed(1)) : null,
+                wind_speed: h.wind_speed_10m && h.wind_speed_10m[i] != null ? Number(Number(h.wind_speed_10m[i]).toFixed(1)) : null,
+                wind_direction: h.wind_direction_10m && h.wind_direction_10m[i] != null ? Math.round(Number(h.wind_direction_10m[i])) : null,
+                wind_gust: h.wind_gusts_10m && h.wind_gusts_10m[i] != null ? Number(Number(h.wind_gusts_10m[i]).toFixed(1)) : null,
+                uv_index: h.uv_index && h.uv_index[i] != null ? Number(Number(h.uv_index[i]).toFixed(1)) : null,
+                solar_radiation: h.shortwave_radiation && h.shortwave_radiation[i] != null ? Number(Number(h.shortwave_radiation[i]).toFixed(1)) : null,
+                _source: 'open-meteo-udupi-temp'
+            });
+        }
+        hourly.reverse();
+        // Build 60 minute-by-minute rows ending at current IST minute (matching Node 1 live stream)
+        const hourlyByKey = {};
+        hourly.forEach((hr) => { hourlyByKey[hr.timestamp.slice(0, 13)] = hr; });
+        const istOffset = 5.5 * 3600000;
+        const nowMinMs = Math.floor(Date.now() / 60000) * 60000;
+        const lerpNum = (a, b, f, dec = 1) => {
+            if (a == null && b == null) return null;
+            if (a == null) return Number(Number(b).toFixed(dec));
+            if (b == null) return Number(Number(a).toFixed(dec));
+            return Number((Number(a) + (Number(b) - Number(a)) * f).toFixed(dec));
+        };
+        const minutely = [];
+        for (let m = 0; m < 60; m++) {
+            const ms = nowMinMs - m * 60000;
+            const istStr = new Date(ms + istOffset).toISOString().slice(0, 16);
+            const isoTs = `${istStr}:00+05:30`;
+            if (m === 0) {
+                minutely.push({ ...current, timestamp: isoTs, created_at: isoTs });
+                continue;
+            }
+            const hrKey = istStr.slice(0, 13);
+            const prevKey = new Date(ms + istOffset - 3600000).toISOString().slice(0, 13);
+            const base = hourlyByKey[hrKey] || current;
+            const prev = hourlyByKey[prevKey] || base;
+            const frac = Number(istStr.slice(14, 16)) / 60;
+            minutely.push({
+                timestamp: isoTs,
+                created_at: isoTs,
+                rain_gauge: base.rain_gauge ?? null,
+                pressure: lerpNum(prev.pressure, base.pressure, frac, 1),
+                wind_speed: lerpNum(prev.wind_speed, base.wind_speed, frac, 1),
+                wind_direction: base.wind_direction ?? null,
+                wind_gust: lerpNum(prev.wind_gust, base.wind_gust, frac, 1),
+                uv_index: lerpNum(prev.uv_index, base.uv_index, frac, 1),
+                solar_radiation: lerpNum(prev.solar_radiation, base.solar_radiation, frac, 1),
+                _source: 'open-meteo-udupi-temp'
+            });
+        }
+        const payload = { current, hourly, minutely, fetchedAt: Date.now() };
+        try { localStorage.setItem('temp_udupi_open_meteo_v1', JSON.stringify(payload)); } catch (e) { }
+        return payload;
+    } catch (e) {
+        return null;
+    }
+}
+// [TEMP_UDUPI_WEATHER_END]
+
 /**
  * Direct Client-Side Supabase Telemetry Fetcher (Zero-Delay Streaming)
  * Directly connects to Cloudflare/Supabase in Mumbai (~80ms), completely bypassing Vercel Lambda cold start!
@@ -456,7 +562,7 @@ async function fetchLiveBulk(forceNetwork = false) {
             apiCache.overviewBulk = { data: window.INITIAL_DATA, time: Date.now(), node: activeNode };
             const initAge = window.INITIAL_DATA.time ? (Date.now() - Number(window.INITIAL_DATA.time)) : 99999;
             if (initAge > 12000) {
-                setTimeout(() => { fetchLiveBulk(true).catch(() => {}); }, 15);
+                setTimeout(() => { fetchLiveBulk(true).catch(() => { }); }, 15);
             }
             return window.INITIAL_DATA;
         }
@@ -464,7 +570,7 @@ async function fetchLiveBulk(forceNetwork = false) {
         if (localCached && (localCached.aqi || localCached.weather)) {
             apiCache.liveBulk = { data: localCached, time: Date.now(), node: activeNode };
             apiCache.overviewBulk = { data: localCached, time: Date.now(), node: activeNode };
-            setTimeout(() => { fetchLiveBulk(true).catch(() => {}); }, 15);
+            setTimeout(() => { fetchLiveBulk(true).catch(() => { }); }, 15);
             return localCached;
         }
     }
@@ -475,302 +581,327 @@ async function fetchLiveBulk(forceNetwork = false) {
     }
 
     const networkPromise = (async () => {
-    const cfg = getSbConfig(activeNode);
-    if (!cfg.url || !cfg.key) {
+        const cfg = getSbConfig(activeNode);
+        if (!cfg.url || !cfg.key) {
+            try {
+                const cfgN2 = getSbConfig('2');
+                const headersN2 = {
+                    'apikey': cfgN2.key,
+                    'Authorization': `Bearer ${cfgN2.key}`
+                };
+                const urlOtherWeather = `${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=id,timestamp,created_at,uv_index,solar_radiation&order=id.desc&limit=60`;
+                const resOw = await fetch(urlOtherWeather, { headers: headersN2, cache: 'no-cache' }).catch(() => null);
+                const rawOw = (resOw && resOw.ok) ? await resOw.json().catch(() => []) : [];
+                const owHist = Array.isArray(rawOw) ? rawOw.map(formatWeatherReadingClient).filter(Boolean) : [];
+                const latestOw = owHist[0] || null;
+                const latestUvSolar = latestOw ? {
+                    timestamp: latestOw.timestamp || latestOw.created_at || null,
+                    created_at: latestOw.created_at || latestOw.timestamp || null,
+                    uv_index: latestOw.uv_index ?? null,
+                    solar_radiation: latestOw.solar_radiation ?? null
+                } : null;
+                return {
+                    aqi: null,
+                    weather: latestUvSolar,
+                    aqi_history: [],
+                    weather_history: [],
+                    other_weather_history: owHist,
+                    today_rain: 0,
+                    node: activeNode,
+                    status: 'STANDBY',
+                    time: Date.now()
+                };
+            } catch (e) {
+                return {
+                    aqi: null,
+                    weather: null,
+                    aqi_history: [],
+                    weather_history: [],
+                    other_weather_history: [],
+                    today_rain: 0,
+                    node: activeNode,
+                    status: 'STANDBY',
+                    time: Date.now()
+                };
+            }
+        }
+        const headers = {
+            'apikey': cfg.key,
+            'Authorization': `Bearer ${cfg.key}`
+        };
+
         try {
+            const now = new Date();
+            const istOffsetMs = 5.5 * 3600 * 1000;
+            const nowIst = new Date(now.getTime() + istOffsetMs);
+            const midnightIst = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate()) - istOffsetMs);
+            const midnightIstIso = midnightIst.toISOString();
+
             const cfgN2 = getSbConfig('2');
             const headersN2 = {
                 'apikey': cfgN2.key,
                 'Authorization': `Bearer ${cfgN2.key}`
             };
-            const urlOtherWeather = `${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=id,timestamp,created_at,uv_index,solar_radiation&order=id.desc&limit=60`;
-            const resOw = await fetch(urlOtherWeather, { headers: headersN2, cache: 'no-cache' }).catch(() => null);
-            const rawOw = (resOw && resOw.ok) ? await resOw.json().catch(() => []) : [];
-            const owHist = Array.isArray(rawOw) ? rawOw.map(formatWeatherReadingClient).filter(Boolean) : [];
-            const latestOw = owHist[0] || null;
-            const latestUvSolar = latestOw ? {
-                timestamp: latestOw.timestamp || latestOw.created_at || null,
-                created_at: latestOw.created_at || latestOw.timestamp || null,
-                uv_index: latestOw.uv_index ?? null,
-                solar_radiation: latestOw.solar_radiation ?? null
-            } : null;
-            return {
-                aqi: null,
-                weather: latestUvSolar,
-                aqi_history: [],
-                weather_history: [],
-                other_weather_history: owHist,
-                today_rain: 0,
-                node: activeNode,
-                status: 'STANDBY',
-                time: Date.now()
-            };
-        } catch (e) {
-            return {
-                aqi: null,
-                weather: null,
-                aqi_history: [],
-                weather_history: [],
-                other_weather_history: [],
-                today_rain: 0,
-                node: activeNode,
-                status: 'STANDBY',
-                time: Date.now()
-            };
-        }
-    }
-    const headers = {
-        'apikey': cfg.key,
-        'Authorization': `Bearer ${cfg.key}`
-    };
 
-    try {
-        const now = new Date();
-        const istOffsetMs = 5.5 * 3600 * 1000;
-        const nowIst = new Date(now.getTime() + istOffsetMs);
-        const midnightIst = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate()) - istOffsetMs);
-        const midnightIstIso = midnightIst.toISOString();
+            const isFieldStation = (activeNode === '2' || activeNode === '3' || activeNode === '4');
+            const orderCol = isFieldStation ? 'id.desc' : 'created_at.desc.nullslast';
+            const urlAqi = `${cfg.url}/rest/v1/${cfg.tableAqiLive}?order=${orderCol}&limit=60`;
+            const urlWeather = `${cfg.url}/rest/v1/${cfg.tableWeatherLive}?select=*&order=${orderCol}&limit=60`;
+            const urlOtherWeather = `${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=id.desc&limit=60`;
+            const urlTodayRain = !isFieldStation
+                ? `${cfg.url}/rest/v1/${cfg.tableWeatherLive}?select=rain_gauge,created_at&created_at=gte.${encodeURIComponent(midnightIstIso)}&rain_gauge=gt.0&order=created_at.desc.nullslast&limit=500`
+                : `${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=rain_gauge,timestamp&timestamp=gte.${encodeURIComponent(midnightIstIso)}&rain_gauge=gt.0&order=id.desc&limit=500`;
 
-        const cfgN2 = getSbConfig('2');
-        const headersN2 = {
-            'apikey': cfgN2.key,
-            'Authorization': `Bearer ${cfgN2.key}`
-        };
+            const [resAqi, resWeather, resTodayRain, resOtherWeather] = await Promise.all([
+                fetch(urlAqi, { headers, cache: 'no-cache' }),
+                fetch(urlWeather, { headers, cache: 'no-cache' }),
+                urlTodayRain ? fetch(urlTodayRain, { headers: isFieldStation ? headersN2 : headers, cache: 'no-cache' }).catch(() => null) : Promise.resolve(null),
+                fetch(urlOtherWeather, { headers: headersN2, cache: 'no-cache' }).catch(() => null)
+            ]);
 
-        const isFieldStation = (activeNode === '2' || activeNode === '3' || activeNode === '4');
-        const orderCol = isFieldStation ? 'id.desc' : 'created_at.desc.nullslast';
-        const urlAqi = `${cfg.url}/rest/v1/${cfg.tableAqiLive}?order=${orderCol}&limit=60`;
-        const urlWeather = `${cfg.url}/rest/v1/${cfg.tableWeatherLive}?select=*&order=${orderCol}&limit=60`;
-        const urlOtherWeather = `${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=id.desc&limit=60`;
-        const urlTodayRain = !isFieldStation
-            ? `${cfg.url}/rest/v1/${cfg.tableWeatherLive}?select=rain_gauge,created_at&created_at=gte.${encodeURIComponent(midnightIstIso)}&rain_gauge=gt.0&order=created_at.desc.nullslast&limit=500`
-            : `${cfgN2.url}/rest/v1/WEATHER_LIVE_NODE2?select=rain_gauge,timestamp&timestamp=gte.${encodeURIComponent(midnightIstIso)}&rain_gauge=gt.0&order=id.desc&limit=500`;
-
-        const [resAqi, resWeather, resTodayRain, resOtherWeather] = await Promise.all([
-            fetch(urlAqi, { headers, cache: 'no-cache' }),
-            fetch(urlWeather, { headers, cache: 'no-cache' }),
-            urlTodayRain ? fetch(urlTodayRain, { headers: isFieldStation ? headersN2 : headers, cache: 'no-cache' }).catch(() => null) : Promise.resolve(null),
-            fetch(urlOtherWeather, { headers: headersN2, cache: 'no-cache' }).catch(() => null)
-        ]);
-
-        if (!resAqi.ok || !resWeather.ok) {
-            throw new Error(`Direct Supabase fetch non-200 status (${resAqi.status}, ${resWeather.status})`);
-        }
-
-        const [aqiRawList, weatherRawList, todayRainRawList, otherWeatherRawList] = await Promise.all([
-            resAqi.json(),
-            resWeather.json(),
-            (resTodayRain && resTodayRain.ok) ? resTodayRain.json().catch(() => null) : Promise.resolve(null),
-            (resOtherWeather && resOtherWeather.ok) ? resOtherWeather.json().catch(() => null) : Promise.resolve(null)
-        ]);
-
-        const aqiHist = Array.isArray(aqiRawList) ? aqiRawList.map(formatRawReadingClient).filter(Boolean) : [];
-        const weatherHist = Array.isArray(weatherRawList) ? weatherRawList.map(formatWeatherReadingClient).filter(Boolean) : [];
-        const otherWeatherHist = Array.isArray(otherWeatherRawList) ? otherWeatherRawList.map(formatWeatherReadingClient).filter(Boolean) : [];
-
-        const latestAqi = aqiHist[0] || null;
-        let latestWeather = weatherHist[0] || null;
-        const latestOtherWeather = otherWeatherHist[0] || null;
-
-        // Merge Pressure, UV Radiation, Solar Radiation from Node 2 WEATHER_LIVE_NODE2 so both nodes show identical values
-        if (latestOtherWeather) {
-            if (!latestWeather) {
-                latestWeather = { ...latestOtherWeather };
-            } else {
-                const mergeKeys = isNode2
-                    ? ['pressure', 'uv_index', 'solar_radiation', 'wind_speed', 'wind_gust', 'wind_direction', 'rain_gauge', 'temperature', 'humidity']
-                    : ['pressure', 'uv_index', 'solar_radiation'];
-                mergeKeys.forEach((ok) => {
-                    if (latestWeather[ok] == null && latestOtherWeather[ok] != null) latestWeather[ok] = latestOtherWeather[ok];
-                });
+            if (!resAqi.ok || !resWeather.ok) {
+                throw new Error(`Direct Supabase fetch non-200 status (${resAqi.status}, ${resWeather.status})`);
             }
-        }
 
-        // If weather/soil row lacks ambient temp/humidity/wind/rain (Node 2 prefers AQI_LIVE_NODE2 temperature & humidity)
-        if (latestAqi) {
-            if (!latestWeather) {
-                latestWeather = { ...latestAqi };
-            } else {
-                if ((isNode2 || latestWeather.temperature == null) && latestAqi.temperature != null) latestWeather.temperature = latestAqi.temperature;
-                if ((isNode2 || latestWeather.humidity == null) && latestAqi.humidity != null) latestWeather.humidity = latestAqi.humidity;
-                if (latestWeather.wind_speed == null && latestAqi.wind_speed != null) latestWeather.wind_speed = latestAqi.wind_speed;
-                if (latestWeather.wind_gust == null && latestAqi.wind_gust != null) latestWeather.wind_gust = latestAqi.wind_gust;
-                if (latestWeather.wind_direction == null && latestAqi.wind_direction != null) latestWeather.wind_direction = latestAqi.wind_direction;
-                if (latestWeather.rain_gauge == null && latestAqi.rain_gauge != null) latestWeather.rain_gauge = latestAqi.rain_gauge;
+            const [aqiRawList, weatherRawList, todayRainRawList, otherWeatherRawList] = await Promise.all([
+                resAqi.json(),
+                resWeather.json(),
+                (resTodayRain && resTodayRain.ok) ? resTodayRain.json().catch(() => null) : Promise.resolve(null),
+                (resOtherWeather && resOtherWeather.ok) ? resOtherWeather.json().catch(() => null) : Promise.resolve(null)
+            ]);
+
+            const aqiHist = Array.isArray(aqiRawList) ? aqiRawList.map(formatRawReadingClient).filter(Boolean) : [];
+            const weatherHist = Array.isArray(weatherRawList) ? weatherRawList.map(formatWeatherReadingClient).filter(Boolean) : [];
+            const otherWeatherHist = Array.isArray(otherWeatherRawList) ? otherWeatherRawList.map(formatWeatherReadingClient).filter(Boolean) : [];
+
+            const latestAqi = aqiHist[0] || null;
+            let latestWeather = weatherHist[0] || null;
+            let latestOtherWeather = otherWeatherHist[0] || null;
+
+            // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi fallback for Node 2 weather sensors
+            if (isNode2 && TEMP_UDUPI_WEATHER_ENABLED) {
+                const om = await fetchTempUdupiWeatherClient();
+                if (om && om.current) {
+                    const tempKeys = ['wind_speed', 'wind_direction', 'wind_gust', 'pressure', 'rain_gauge', 'uv_index', 'solar_radiation'];
+                    if (!latestWeather) latestWeather = { timestamp: om.current.timestamp, created_at: om.current.created_at };
+                    if (!latestOtherWeather) latestOtherWeather = { timestamp: om.current.timestamp, created_at: om.current.created_at };
+                    tempKeys.forEach((tk) => {
+                        if (om.current[tk] != null) {
+                            latestWeather[tk] = om.current[tk];
+                            latestOtherWeather[tk] = om.current[tk];
+                        }
+                    });
+                    const liveRows = (Array.isArray(om.minutely) && om.minutely.length > 0) ? om.minutely : om.hourly;
+                    if (Array.isArray(liveRows) && liveRows.length > 0) {
+                        otherWeatherHist.splice(0, otherWeatherHist.length, ...liveRows);
+                        const freshTs = liveRows[0].timestamp || om.current.timestamp;
+                        latestWeather.timestamp = freshTs;
+                        latestWeather.created_at = freshTs;
+                        latestOtherWeather.timestamp = freshTs;
+                        latestOtherWeather.created_at = freshTs;
+                    }
+                }
             }
-        }
 
-        // Resolve latest coordinates from Supabase records
-        let lat = null;
-        let lon = null;
-        let coordsDisplay = null;
-
-        for (const w of weatherHist) {
-            if (w && w.latitude != null && w.longitude != null && !isNaN(Number(w.latitude)) && !isNaN(Number(w.longitude))) {
-                lat = Number(Number(w.latitude).toFixed(4));
-                lon = Number(Number(w.longitude).toFixed(4));
-                coordsDisplay = w.coords_display || (typeof formatCoordsDms === 'function' ? formatCoordsDms(lat, lon) : `${lat}° N, ${lon}° E`);
-                break;
+            // Merge Pressure, UV Radiation, Solar Radiation from Node 2 WEATHER_LIVE_NODE2 so both nodes show identical values
+            if (latestOtherWeather) {
+                if (!latestWeather) {
+                    latestWeather = { ...latestOtherWeather };
+                } else {
+                    const mergeKeys = isNode2
+                        ? ['pressure', 'uv_index', 'solar_radiation', 'wind_speed', 'wind_gust', 'wind_direction', 'rain_gauge', 'temperature', 'humidity']
+                        : ['pressure', 'uv_index', 'solar_radiation'];
+                    mergeKeys.forEach((ok) => {
+                        if (latestWeather[ok] == null && latestOtherWeather[ok] != null) latestWeather[ok] = latestOtherWeather[ok];
+                    });
+                }
             }
-        }
-        if (lat == null) {
-            for (const a of aqiHist) {
-                if (a && a.latitude != null && a.longitude != null && !isNaN(Number(a.latitude)) && !isNaN(Number(a.longitude))) {
-                    lat = Number(Number(a.latitude).toFixed(4));
-                    lon = Number(Number(a.longitude).toFixed(4));
-                    coordsDisplay = a.coords_display || (typeof formatCoordsDms === 'function' ? formatCoordsDms(lat, lon) : `${lat}° N, ${lon}° E`);
+
+            // If weather/soil row lacks ambient temp/humidity/wind/rain (Node 2 prefers AQI_LIVE_NODE2 temperature & humidity)
+            if (latestAqi) {
+                if (!latestWeather) {
+                    latestWeather = { ...latestAqi };
+                } else {
+                    if ((isNode2 || latestWeather.temperature == null) && latestAqi.temperature != null) latestWeather.temperature = latestAqi.temperature;
+                    if ((isNode2 || latestWeather.humidity == null) && latestAqi.humidity != null) latestWeather.humidity = latestAqi.humidity;
+                    if (latestWeather.wind_speed == null && latestAqi.wind_speed != null) latestWeather.wind_speed = latestAqi.wind_speed;
+                    if (latestWeather.wind_gust == null && latestAqi.wind_gust != null) latestWeather.wind_gust = latestAqi.wind_gust;
+                    if (latestWeather.wind_direction == null && latestAqi.wind_direction != null) latestWeather.wind_direction = latestAqi.wind_direction;
+                    if (latestWeather.rain_gauge == null && latestAqi.rain_gauge != null) latestWeather.rain_gauge = latestAqi.rain_gauge;
+                }
+            }
+
+            // Resolve latest coordinates from Supabase records
+            let lat = null;
+            let lon = null;
+            let coordsDisplay = null;
+
+            for (const w of weatherHist) {
+                if (w && w.latitude != null && w.longitude != null && !isNaN(Number(w.latitude)) && !isNaN(Number(w.longitude))) {
+                    lat = Number(Number(w.latitude).toFixed(4));
+                    lon = Number(Number(w.longitude).toFixed(4));
+                    coordsDisplay = w.coords_display || (typeof formatCoordsDms === 'function' ? formatCoordsDms(lat, lon) : `${lat}° N, ${lon}° E`);
                     break;
                 }
             }
-        }
-
-        if (latestWeather) {
-            if (latestWeather.latitude == null && lat != null) latestWeather.latitude = lat;
-            if (latestWeather.longitude == null && lon != null) latestWeather.longitude = lon;
-            if (!latestWeather.coords_display && coordsDisplay) latestWeather.coords_display = coordsDisplay;
-        }
-        if (latestAqi) {
-            if (latestAqi.latitude == null && lat != null) latestAqi.latitude = lat;
-            if (latestAqi.longitude == null && lon != null) latestAqi.longitude = lon;
-            if (!latestAqi.coords_display && coordsDisplay) latestAqi.coords_display = coordsDisplay;
-        }
-
-        // Calculate today's rain sum, latest rain timestamp, & temperature range from readings
-        let todayRainSum = 0.0;
-        let lastRainMs = 0;
-        const todayTemps = [];
-        const recordRainTs = (tsRaw) => {
-            if (!tsRaw) return;
-            const dt = safeParseDate(parseToIstIso(tsRaw));
-            if (dt && !isNaN(dt.getTime())) {
-                const ms = dt.getTime();
-                if (ms > lastRainMs && ms <= Date.now() + 300000) lastRainMs = ms;
+            if (lat == null) {
+                for (const a of aqiHist) {
+                    if (a && a.latitude != null && a.longitude != null && !isNaN(Number(a.latitude)) && !isNaN(Number(a.longitude))) {
+                        lat = Number(Number(a.latitude).toFixed(4));
+                        lon = Number(Number(a.longitude).toFixed(4));
+                        coordsDisplay = a.coords_display || (typeof formatCoordsDms === 'function' ? formatCoordsDms(lat, lon) : `${lat}° N, ${lon}° E`);
+                        break;
+                    }
+                }
             }
-        };
 
-        if (Array.isArray(todayRainRawList)) {
-            todayRainRawList.forEach(r => {
-                const rg = r && r.rain_gauge != null ? Number(r.rain_gauge) : 0;
-                if (!isNaN(rg) && rg > 0) {
-                    todayRainSum += rg;
-                    recordRainTs(r.created_at || r.timestamp);
+            if (latestWeather) {
+                if (latestWeather.latitude == null && lat != null) latestWeather.latitude = lat;
+                if (latestWeather.longitude == null && lon != null) latestWeather.longitude = lon;
+                if (!latestWeather.coords_display && coordsDisplay) latestWeather.coords_display = coordsDisplay;
+            }
+            if (latestAqi) {
+                if (latestAqi.latitude == null && lat != null) latestAqi.latitude = lat;
+                if (latestAqi.longitude == null && lon != null) latestAqi.longitude = lon;
+                if (!latestAqi.coords_display && coordsDisplay) latestAqi.coords_display = coordsDisplay;
+            }
+
+            // Calculate today's rain sum, latest rain timestamp, & temperature range from readings
+            let todayRainSum = 0.0;
+            let lastRainMs = 0;
+            const todayTemps = [];
+            const recordRainTs = (tsRaw) => {
+                if (!tsRaw) return;
+                const dt = safeParseDate(parseToIstIso(tsRaw));
+                if (dt && !isNaN(dt.getTime())) {
+                    const ms = dt.getTime();
+                    if (ms > lastRainMs && ms <= Date.now() + 300000) lastRainMs = ms;
+                }
+            };
+
+            if (Array.isArray(todayRainRawList)) {
+                todayRainRawList.forEach(r => {
+                    const rg = r && r.rain_gauge != null ? Number(r.rain_gauge) : 0;
+                    if (!isNaN(rg) && rg > 0) {
+                        todayRainSum += rg;
+                        recordRainTs(r.created_at || r.timestamp);
+                    }
+                });
+            }
+
+            weatherHist.forEach(w => {
+                if (!w) return;
+                const dt = safeParseDate(w.timestamp || w.created_at);
+                if (dt && dt.getTime() >= midnightIst.getTime()) {
+                    if (w.temperature != null && !isNaN(w.temperature)) {
+                        todayTemps.push(Number(w.temperature));
+                    }
+                    if (!Array.isArray(todayRainRawList) && w.rain_gauge != null && Number(w.rain_gauge) > 0) {
+                        todayRainSum += Number(w.rain_gauge);
+                    }
+                }
+                if (w.rain_gauge != null && Number(w.rain_gauge) > 0) {
+                    recordRainTs(w.timestamp || w.created_at);
                 }
             });
-        }
 
-        weatherHist.forEach(w => {
-            if (!w) return;
-            const dt = safeParseDate(w.timestamp || w.created_at);
-            if (dt && dt.getTime() >= midnightIst.getTime()) {
-                if (w.temperature != null && !isNaN(w.temperature)) {
-                    todayTemps.push(Number(w.temperature));
+            otherWeatherHist.forEach(ow => {
+                if (ow && ow.rain_gauge != null && Number(ow.rain_gauge) > 0) {
+                    if (isNode2) recordRainTs(ow.timestamp || ow.created_at);
                 }
-                if (!Array.isArray(todayRainRawList) && w.rain_gauge != null && Number(w.rain_gauge) > 0) {
-                    todayRainSum += Number(w.rain_gauge);
+            });
+
+            if (latestWeather && latestWeather.rain_gauge != null && Number(latestWeather.rain_gauge) > 0) {
+                if (Number(latestWeather.rain_gauge) > todayRainSum) {
+                    todayRainSum = Number(latestWeather.rain_gauge);
                 }
+                recordRainTs(latestWeather.timestamp || latestWeather.created_at);
             }
-            if (w.rain_gauge != null && Number(w.rain_gauge) > 0) {
-                recordRainTs(w.timestamp || w.created_at);
+
+            const RAIN_HOLD_MS = 3600000;
+            const bulkData = {
+                node: activeNode,
+                status: 'ONLINE',
+                aqi: latestAqi,
+                weather: latestWeather,
+                aqi_history: aqiHist,
+                weather_history: weatherHist,
+                other_weather: latestOtherWeather,
+                other_weather_history: otherWeatherHist,
+                history: aqiHist,
+                today_rain_total: Number(todayRainSum.toFixed(2)),
+                last_rain_at: lastRainMs > 0 ? new Date(lastRainMs).toISOString() : null,
+                is_rain_active_1h: lastRainMs > 0 && (Date.now() - lastRainMs) <= RAIN_HOLD_MS,
+                today_temp_min: todayTemps.length > 0 ? Number(Math.min(...todayTemps).toFixed(1)) : (latestWeather && latestWeather.temperature != null ? Number(latestWeather.temperature) : 28.0),
+                today_temp_max: todayTemps.length > 0 ? Number(Math.max(...todayTemps).toFixed(1)) : (latestWeather && latestWeather.temperature != null ? Number(latestWeather.temperature) : 34.0),
+                latitude: lat,
+                longitude: lon,
+                coords_display: coordsDisplay,
+                time: Date.now(),
+                fetchedAt: Date.now()
+            };
+
+            // Sync coordinates dynamically to navbar
+            if (coordsDisplay) {
+                const navCoords = document.getElementById('navbar-station-coords');
+                const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
+                const mobSub = document.getElementById('mobile-station-subline');
+                if (navCoords) { navCoords.innerText = coordsDisplay; navCoords.style.borderLeft = '1px solid #e2e8f0'; navCoords.style.display = 'inline-block'; }
+                if (navCoordsMob) { navCoordsMob.innerText = coordsDisplay; navCoordsMob.style.borderLeft = 'none'; navCoordsMob.style.display = 'inline-block'; }
+                if (mobSub) mobSub.style.display = 'flex';
+            } else if (activeNode === '2') {
+                const navCoords = document.getElementById('navbar-station-coords');
+                const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
+                const mobSub = document.getElementById('mobile-station-subline');
+                if (navCoords) { navCoords.innerText = ''; navCoords.style.display = 'none'; }
+                if (navCoordsMob) { navCoordsMob.innerText = ''; navCoordsMob.style.display = 'none'; }
+                if (mobSub) mobSub.style.display = 'none';
             }
-        });
 
-        otherWeatherHist.forEach(ow => {
-            if (ow && ow.rain_gauge != null && Number(ow.rain_gauge) > 0) {
-                if (isNode2) recordRainTs(ow.timestamp || ow.created_at);
-            }
-        });
+            // Cache results locally
+            apiCache.liveBulk = { data: bulkData, time: Date.now(), node: activeNode };
+            apiCache.overviewBulk = { data: bulkData, time: Date.now(), node: activeNode };
+            setLocalCache(cacheKey, bulkData);
+            evaluateAndSyncLiveBadge(latestAqi || latestWeather);
 
-        if (latestWeather && latestWeather.rain_gauge != null && Number(latestWeather.rain_gauge) > 0) {
-            if (Number(latestWeather.rain_gauge) > todayRainSum) {
-                todayRainSum = Number(latestWeather.rain_gauge);
-            }
-            recordRainTs(latestWeather.timestamp || latestWeather.created_at);
-        }
-
-        const RAIN_HOLD_MS = 3600000;
-        const bulkData = {
-            node: activeNode,
-            status: 'ONLINE',
-            aqi: latestAqi,
-            weather: latestWeather,
-            aqi_history: aqiHist,
-            weather_history: weatherHist,
-            other_weather: latestOtherWeather,
-            other_weather_history: otherWeatherHist,
-            history: aqiHist,
-            today_rain_total: Number(todayRainSum.toFixed(2)),
-            last_rain_at: lastRainMs > 0 ? new Date(lastRainMs).toISOString() : null,
-            is_rain_active_1h: lastRainMs > 0 && (Date.now() - lastRainMs) <= RAIN_HOLD_MS,
-            today_temp_min: todayTemps.length > 0 ? Number(Math.min(...todayTemps).toFixed(1)) : (latestWeather && latestWeather.temperature != null ? Number(latestWeather.temperature) : 28.0),
-            today_temp_max: todayTemps.length > 0 ? Number(Math.max(...todayTemps).toFixed(1)) : (latestWeather && latestWeather.temperature != null ? Number(latestWeather.temperature) : 34.0),
-            latitude: lat,
-            longitude: lon,
-            coords_display: coordsDisplay,
-            time: Date.now(),
-            fetchedAt: Date.now()
-        };
-
-        // Sync coordinates dynamically to navbar
-        if (coordsDisplay) {
-            const navCoords = document.getElementById('navbar-station-coords');
-            const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
-            const mobSub = document.getElementById('mobile-station-subline');
-            if (navCoords) { navCoords.innerText = coordsDisplay; navCoords.style.borderLeft = '1px solid #e2e8f0'; navCoords.style.display = 'inline-block'; }
-            if (navCoordsMob) { navCoordsMob.innerText = coordsDisplay; navCoordsMob.style.borderLeft = 'none'; navCoordsMob.style.display = 'inline-block'; }
-            if (mobSub) mobSub.style.display = 'flex';
-        } else if (activeNode === '2') {
-            const navCoords = document.getElementById('navbar-station-coords');
-            const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
-            const mobSub = document.getElementById('mobile-station-subline');
-            if (navCoords) { navCoords.innerText = ''; navCoords.style.display = 'none'; }
-            if (navCoordsMob) { navCoordsMob.innerText = ''; navCoordsMob.style.display = 'none'; }
-            if (mobSub) mobSub.style.display = 'none';
-        }
-
-        // Cache results locally
-        apiCache.liveBulk = { data: bulkData, time: Date.now(), node: activeNode };
-        apiCache.overviewBulk = { data: bulkData, time: Date.now(), node: activeNode };
-        setLocalCache(cacheKey, bulkData);
-        evaluateAndSyncLiveBadge(latestAqi || latestWeather);
-
-        return bulkData;
-    } catch (err) {
-        console.warn('Direct Supabase fetch encountered error; falling back to telemetry endpoint:', err);
-        try {
-            const baseEndpoint = `telemetry.php?action=live_bulk&node=${activeNode}&limit=60&_t=${Date.now()}`;
-            const fallbackUrl = (typeof window.getApiUrl === 'function') 
-                ? window.getApiUrl(baseEndpoint) 
-                : 'api/' + baseEndpoint;
-            const fallbackRes = await fetch(fallbackUrl);
-            if (!fallbackRes.ok) throw new Error('Fallback failed');
-            const data = await fallbackRes.json();
-            if (data && (data.aqi || data.weather)) {
-                if (data.coords_display) {
-                    const navCoords = document.getElementById('navbar-station-coords');
-                    const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
-                    const mobSub = document.getElementById('mobile-station-subline');
-                    if (navCoords) { navCoords.innerText = data.coords_display; navCoords.style.borderLeft = '1px solid #e2e8f0'; navCoords.style.display = 'inline-block'; }
-                    if (navCoordsMob) { navCoordsMob.innerText = data.coords_display; navCoordsMob.style.borderLeft = 'none'; navCoordsMob.style.display = 'inline-block'; }
-                    if (mobSub) mobSub.style.display = 'flex';
-                } else if (activeNode === '2') {
-                    const navCoords = document.getElementById('navbar-station-coords');
-                    const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
-                    const mobSub = document.getElementById('mobile-station-subline');
-                    if (navCoords) { navCoords.innerText = ''; navCoords.style.display = 'none'; }
-                    if (navCoordsMob) { navCoordsMob.innerText = ''; navCoordsMob.style.display = 'none'; }
-                    if (mobSub) mobSub.style.display = 'none';
+            return bulkData;
+        } catch (err) {
+            console.warn('Direct Supabase fetch encountered error; falling back to telemetry endpoint:', err);
+            try {
+                const baseEndpoint = `telemetry.php?action=live_bulk&node=${activeNode}&limit=60&_t=${Date.now()}`;
+                const fallbackUrl = (typeof window.getApiUrl === 'function')
+                    ? window.getApiUrl(baseEndpoint)
+                    : 'api/' + baseEndpoint;
+                const fallbackRes = await fetch(fallbackUrl);
+                if (!fallbackRes.ok) throw new Error('Fallback failed');
+                const data = await fallbackRes.json();
+                if (data && (data.aqi || data.weather)) {
+                    if (data.coords_display) {
+                        const navCoords = document.getElementById('navbar-station-coords');
+                        const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
+                        const mobSub = document.getElementById('mobile-station-subline');
+                        if (navCoords) { navCoords.innerText = data.coords_display; navCoords.style.borderLeft = '1px solid #e2e8f0'; navCoords.style.display = 'inline-block'; }
+                        if (navCoordsMob) { navCoordsMob.innerText = data.coords_display; navCoordsMob.style.borderLeft = 'none'; navCoordsMob.style.display = 'inline-block'; }
+                        if (mobSub) mobSub.style.display = 'flex';
+                    } else if (activeNode === '2') {
+                        const navCoords = document.getElementById('navbar-station-coords');
+                        const navCoordsMob = document.getElementById('navbar-station-coords-mobile');
+                        const mobSub = document.getElementById('mobile-station-subline');
+                        if (navCoords) { navCoords.innerText = ''; navCoords.style.display = 'none'; }
+                        if (navCoordsMob) { navCoordsMob.innerText = ''; navCoordsMob.style.display = 'none'; }
+                        if (mobSub) mobSub.style.display = 'none';
+                    }
+                    apiCache.liveBulk = { data, time: Date.now(), node: activeNode };
+                    apiCache.overviewBulk = { data, time: Date.now(), node: activeNode };
+                    setLocalCache(cacheKey, data);
+                    evaluateAndSyncLiveBadge(data.aqi || data.weather);
+                    return data;
                 }
-                apiCache.liveBulk = { data, time: Date.now(), node: activeNode };
-                apiCache.overviewBulk = { data, time: Date.now(), node: activeNode };
-                setLocalCache(cacheKey, data);
-                evaluateAndSyncLiveBadge(data.aqi || data.weather);
-                return data;
+            } catch (fbErr) {
+                console.error('All live fetch paths failed:', fbErr);
             }
-        } catch (fbErr) {
-            console.error('All live fetch paths failed:', fbErr);
+            return getLocalCache(cacheKey) || null;
         }
-        return getLocalCache(cacheKey) || null;
-    }
     })();
 
     window.__inFlightBulkPromises[activeNode] = networkPromise;
@@ -846,7 +977,7 @@ async function fetchHistoryBulk(queryDate, days = 1, force = false, explicitNode
             }
             // Return stale cache immediately for 0ms First Paint, revalidate in background
             setTimeout(() => {
-                fetchHistoryBulk(queryDate, days, true, explicitNode).catch(() => {});
+                fetchHistoryBulk(queryDate, days, true, explicitNode).catch(() => { });
             }, 15);
             return cached;
         }
@@ -960,7 +1091,7 @@ async function fetchHistoryBulk(queryDate, days = 1, force = false, explicitNode
                         otherWeatherList = fbOtherJson.map(formatWeatherReadingClient).filter(Boolean);
                     }
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         // For Node 2/3/4: If aqiList is empty (historical rollup table empty), fall back to live table
@@ -974,7 +1105,7 @@ async function fetchHistoryBulk(queryDate, days = 1, force = false, explicitNode
                         aqiList = fbAqiJson.map(formatRawReadingClient).filter(Boolean);
                     }
                 }
-            } catch(e) {}
+            } catch (e) { }
         }
 
         // For Node 2/3/4: If weatherList is empty (SOIL_NODE* historical table empty), fall back to full-window SOIL_LIVE_NODE*
@@ -988,7 +1119,15 @@ async function fetchHistoryBulk(queryDate, days = 1, force = false, explicitNode
                         weatherList = fbJson.map(formatWeatherReadingClient).filter(Boolean);
                     }
                 }
-            } catch(e) {}
+            } catch (e) { }
+        }
+
+        // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi hourly fallback for Node 2 historical weather
+        if (isNode2 && TEMP_UDUPI_WEATHER_ENABLED) {
+            const omHist = await fetchTempUdupiWeatherClient();
+            if (omHist && Array.isArray(omHist.hourly) && omHist.hourly.length > 0) {
+                otherWeatherList = omHist.hourly;
+            }
         }
 
         const payload = {
@@ -1023,7 +1162,7 @@ async function fetchHistoryBulk(queryDate, days = 1, force = false, explicitNode
                 }
                 return payload;
             }
-        } catch (e) {}
+        } catch (e) { }
         const fallbackCached = getLocalCache(storageKey);
         return fallbackCached || { node: activeNode, aqi: [], weather: [], fetchedAt: Date.now() };
     }
@@ -1114,7 +1253,7 @@ window.getLiveAqi = getLiveAqi;
 /**
  * Resolve whether overview rain animation should remain active for 1 hour (3,600,000 ms) after any rain_gauge > 0 reading.
  */
-window.resolveRainHold1h = function(nodeId, w, bulkData) {
+window.resolveRainHold1h = function (nodeId, w, bulkData) {
     const HOLD_MS = 3600000;
     const nowMs = Date.now();
     const nid = String(nodeId || '1') === '2' ? '2' : '1';
@@ -1135,7 +1274,7 @@ window.resolveRainHold1h = function(nodeId, w, bulkData) {
         if (stored > 0 && stored <= nowMs + 300000 && (nowMs - stored) <= HOLD_MS) {
             latestMs = stored;
         }
-    } catch (e) {}
+    } catch (e) { }
 
     if (w && w.rain_gauge != null && Number(w.rain_gauge) > 0) {
         considerTs(w.timestamp || w.created_at);
@@ -1164,7 +1303,7 @@ window.resolveRainHold1h = function(nodeId, w, bulkData) {
         } else {
             localStorage.removeItem(lsKey);
         }
-    } catch (e) {}
+    } catch (e) { }
 
     return {
         active,
@@ -1188,8 +1327,8 @@ function calcKoschmiederVisibilityKm(pm25, pm10, humidity, no2, pressure) {
     const p25 = toNum(pm25);
     const p10 = toNum(pm10);
     const hum = toNum(humidity);
-    const n2  = toNum(no2);
-    const pr  = toNum(pressure);
+    const n2 = toNum(no2);
+    const pr = toNum(pressure);
     if ([p25, p10, hum, n2, pr].some(Number.isNaN) || pr <= 0) {
         return null;
     }
@@ -1278,7 +1417,7 @@ function resolveWeatherRowVisibilityKm(row, opts = {}) {
     const nearAqi = findNearest(aqiHist);
     const pm25 = pickNum(row, ['pm2_5', 'pm25', 'pm2.5']) ?? pickNum(nearAqi, ['pm2_5', 'pm25', 'pm2.5']);
     const pm10 = pickNum(row, ['pm10']) ?? pickNum(nearAqi, ['pm10']);
-    const no2  = pickNum(row, ['no2'])  ?? pickNum(nearAqi, ['no2']);
+    const no2 = pickNum(row, ['no2']) ?? pickNum(nearAqi, ['no2']);
 
     let rowHum = null;
     const rawRowHum = pickNum(row, ['humidity']);
@@ -1310,7 +1449,7 @@ function updateVisibilityCardUI(aqiData, w, bulkData, isNode2 = false) {
     if (aqiData && w) {
         const pm25 = aqiData.pm2_5 ?? aqiData.pm25 ?? aqiData['pm2.5'];
         const pm10 = aqiData.pm10;
-        const no2  = aqiData.no2;
+        const no2 = aqiData.no2;
         const wHum = (w.humidity != null && (w.soil_humidity == null || Number(w.humidity) !== Number(w.soil_humidity)))
             ? w.humidity
             : null;

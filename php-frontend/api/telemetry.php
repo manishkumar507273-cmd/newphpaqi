@@ -1115,6 +1115,13 @@ switch ($action) {
         }
         $res['other_weather'] = $latestOther;
         $res['other_weather_history'] = $otherHist;
+        // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi fallback for Node 2 weather sensors
+        if ($reqNode === '2' && file_exists(__DIR__ . '/../config/temp_udupi_weather.php')) {
+            require_once __DIR__ . '/../config/temp_udupi_weather.php';
+            if (function_exists('smartairnet_apply_temp_udupi_to_weather')) {
+                smartairnet_apply_temp_udupi_to_weather($res['weather'], $res['other_weather'], $res['other_weather_history']);
+            }
+        }
         if ($isFieldStation && !empty($otherHist)) {
             foreach ($otherHist as $owItem) {
                 if (isset($owItem['rain_gauge']) && (float)$owItem['rain_gauge'] > 0) {
@@ -1321,6 +1328,13 @@ switch ($action) {
         }
         $res['other_weather'] = $latestOther;
         $res['other_weather_history'] = $otherHist;
+        // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi fallback for Node 2 weather sensors
+        if ($reqNode === '2' && file_exists(__DIR__ . '/../config/temp_udupi_weather.php')) {
+            require_once __DIR__ . '/../config/temp_udupi_weather.php';
+            if (function_exists('smartairnet_apply_temp_udupi_to_weather')) {
+                smartairnet_apply_temp_udupi_to_weather($res['weather'], $res['other_weather'], $res['other_weather_history']);
+            }
+        }
         if ($isFieldStation && !empty($otherHist)) {
             foreach ($otherHist as $owItem) {
                 if (isset($owItem['rain_gauge']) && (float)$owItem['rain_gauge'] > 0) {
@@ -1410,6 +1424,16 @@ switch ($action) {
         if (!empty($raw['weather'])) { foreach ($raw['weather'] as $row) { $w = formatWeatherReading($row); if ($w) $res['weather'][] = $w; } }
         if (!empty($rawOther) && is_array($rawOther)) {
             foreach ($rawOther as $row) { $ow = formatWeatherReading($row); if ($ow) $res['other_weather'][] = $ow; }
+        }
+        // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi hourly fallback for Node 2 historical weather
+        if ($reqNode === '2' && file_exists(__DIR__ . '/../config/temp_udupi_weather.php')) {
+            require_once __DIR__ . '/../config/temp_udupi_weather.php';
+            if (function_exists('smartairnet_fetch_temp_udupi_weather')) {
+                $omHist = smartairnet_fetch_temp_udupi_weather();
+                if ($omHist && !empty($omHist['hourly'])) {
+                    $res['other_weather'] = $omHist['hourly'];
+                }
+            }
         }
 
         cacheSet($ckey, $res);

@@ -1342,7 +1342,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
             }
         }
 
-        if (cached && !skipCache) {
+        if (cached && !skipCache && (!isToday || (Date.now() - (cached.fetchedAt || 0)) <= 30000)) {
             historicalDataAqi = cached.aqi || [];
             historicalDataWeather = cached.weather || [];
             historicalDataOtherWeather = cached.other_weather || [];

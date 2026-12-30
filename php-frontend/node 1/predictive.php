@@ -15,10 +15,11 @@ if (!function_exists('smartairnet_get_active_node_id')) {
 $active_node_id = '1';
 $is_node_2 = false;
 
-// 0ms instant pre-hydration from disk cache if it contains upcoming forecast hours
+// 0ms instant pre-hydration from disk cache ONLY if it was generated in the current hour
 $forecastJsonFile = __DIR__ . '/../api/forecast_data.json';
 $preloadedForecastJson = 'null';
-if (!$is_node_2 && file_exists($forecastJsonFile)) {
+$decodedPreload = null;
+if (!$is_node_2 && file_exists($forecastJsonFile) && date('Y-m-d H', @filemtime($forecastJsonFile)) === date('Y-m-d H')) {
     $rawPreload = @file_get_contents($forecastJsonFile);
     if ($rawPreload && strlen($rawPreload) > 20) {
         $decodedPreload = @json_decode($rawPreload, true);
@@ -51,9 +52,9 @@ $init_f_border = $is_node_2 ? 'rgba(148, 163, 184, 0.38)' : 'rgba(202, 138, 4, 0
 $init_f_text = $is_node_2 ? '#64748b' : '#854d0e';
 $init_f_color = $is_node_2 ? '#94a3b8' : '#ca8a04';
 $init_f_shadow = $is_node_2 ? 'rgba(148, 163, 184, 0.15)' : 'rgba(234, 179, 8, 0.18)';
-$init_f_label = $is_node_2 ? 'STANDBY' : 'MODERATE';
-$init_f_aqi = $is_node_2 ? '--' : 90;
-$init_f_advice = $is_node_2 ? 'Predictive model is in standby.' : 'Acceptable air quality.';
+$init_f_label = $is_node_2 ? 'STANDBY' : 'LOADING';
+$init_f_aqi = '--';
+$init_f_advice = $is_node_2 ? 'Predictive model is in standby.' : 'Loading latest forecast...';
 
 if (!$is_node_2 && isset($decodedPreload['hourly'][0]['aqi'])) {
     $vA = (int)$decodedPreload['hourly'][0]['aqi'];
@@ -1483,13 +1484,30 @@ $init_f_pin_y = round(83 + 65 * sin($init_f_theta), 2);
         try {
             const activeNode = (window.getActiveNode ? window.getActiveNode() : (window.__selectedNode || '1'));
 
-            // Immediate paint: render any cached forecast right away so UI is instant
+            const isForecastFromCurrentHour = (payload) => {
+                if (!payload || !Array.isArray(payload.hourly) || payload.hourly.length === 0) return false;
+                const now = new Date();
+                const genStr = payload.generated_at || (payload.rainfall && payload.rainfall.forecast_generated_at) || '';
+                if (genStr) {
+                    const normalized = String(genStr).replace(' IST', '+05:30').replace(' ', 'T');
+                    const genDt = new Date(normalized);
+                    if (!isNaN(genDt.getTime())) {
+                        return genDt.getFullYear() === now.getFullYear()
+                            && genDt.getMonth() === now.getMonth()
+                            && genDt.getDate() === now.getDate()
+                            && genDt.getHours() === now.getHours();
+                    }
+                }
+                return false;
+            };
+
+            // Immediate paint: only render cached forecast if it was generated in the current hour
             if (!force) {
-                if (window.__forecastCache && window.__forecastCache.hourly) {
+                if (window.__forecastCache && isForecastFromCurrentHour(window.__forecastCache)) {
                     window.loadTrainedForecastModel(window.__forecastCache);
                 } else if (typeof window.getLocalCache === 'function') {
                     const localF = window.getLocalCache(window.STORAGE_KEYS ? window.STORAGE_KEYS.FORECAST : 'smartairnet_forecast_payload');
-                    if (localF && localF.hourly && localF.hourly.length > 0) {
+                    if (isForecastFromCurrentHour(localF)) {
                         window.__forecastCache = localF;
                         window.loadTrainedForecastModel(localF);
                     }
@@ -1580,8 +1598,10 @@ $init_f_pin_y = round(83 + 65 * sin($init_f_theta), 2);
 
     // Initial render and data fetch
     function initForecastPage() {
-        renderForecastUI();
-        // Always sync latest forecast telemetry in background so local and hosted remain 100% synchronized
+        if (trainedModelData && Array.isArray(trainedModelData.hourly) && trainedModelData.hourly.length > 0) {
+            renderForecastUI();
+        }
+        // Always sync latest forecast telemetry from server
         loadForecastData(false);
         startAutoRefreshForecast();
     }

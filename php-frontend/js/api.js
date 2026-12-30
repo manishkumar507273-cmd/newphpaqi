@@ -36,23 +36,29 @@ function setLocalCache(key, data) {
 }
 window.setLocalCache = setLocalCache;
 
-// Synchronously hydrate memory cache and window.INITIAL_DATA on script load (0ms instant!)
+// Synchronously hydrate memory cache and window.INITIAL_DATA on script load only if fresh (< 30s)
 (function initClientStorageCache() {
     try {
         const activeNode = (window.getActiveNode ? window.getActiveNode() : (window.__selectedNode || '1'));
         const cachedBulk = getLocalCache(STORAGE_KEYS.BULK + '_n' + activeNode);
-        if (cachedBulk && (cachedBulk.aqi || cachedBulk.weather)) {
+        const bulkStamp = cachedBulk ? (cachedBulk.fetchedAt || cachedBulk.time || 0) : 0;
+        const isBulkFresh = bulkStamp > 0 && (Date.now() - bulkStamp) < 30000;
+        if (isBulkFresh && cachedBulk && (cachedBulk.aqi || cachedBulk.weather)) {
             if (!window.INITIAL_DATA || (!window.INITIAL_DATA.aqi && !window.INITIAL_DATA.weather)) {
                 window.INITIAL_DATA = cachedBulk;
             }
-            const stamp = cachedBulk.fetchedAt || cachedBulk.time || 0;
-            if (!apiCache.liveBulk) apiCache.liveBulk = { data: cachedBulk, time: stamp, node: activeNode };
-            if (!apiCache.overviewBulk) apiCache.overviewBulk = { data: cachedBulk, time: stamp, node: activeNode };
-            if (!apiCache.aqiLive && cachedBulk.aqi) apiCache.aqiLive = { data: cachedBulk.aqi, time: stamp };
+            if (!apiCache.liveBulk) apiCache.liveBulk = { data: cachedBulk, time: bulkStamp, node: activeNode };
+            if (!apiCache.overviewBulk) apiCache.overviewBulk = { data: cachedBulk, time: bulkStamp, node: activeNode };
+            if (!apiCache.aqiLive && cachedBulk.aqi) apiCache.aqiLive = { data: cachedBulk.aqi, time: bulkStamp };
         }
         const cachedForecast = getLocalCache(STORAGE_KEYS.FORECAST);
         if (cachedForecast && cachedForecast.hourly && !window.__forecastCache) {
-            window.__forecastCache = cachedForecast;
+            const genStr = cachedForecast.generated_at || (cachedForecast.rainfall && cachedForecast.rainfall.forecast_generated_at) || '';
+            const genDt = genStr ? new Date(String(genStr).replace(' IST', '+05:30').replace(' ', 'T')) : null;
+            const now = new Date();
+            if (genDt && !isNaN(genDt.getTime()) && genDt.getFullYear() === now.getFullYear() && genDt.getMonth() === now.getMonth() && genDt.getDate() === now.getDate() && genDt.getHours() === now.getHours()) {
+                window.__forecastCache = cachedForecast;
+            }
         }
     } catch (e) { }
 })();
@@ -486,10 +492,10 @@ async function fetchLiveBulk(forceNetwork = false) {
             return window.INITIAL_DATA;
         }
         const localCached = getLocalCache(cacheKey);
-        if (localCached && (localCached.aqi || localCached.weather)) {
-            apiCache.liveBulk = { data: localCached, time: Date.now(), node: activeNode };
-            apiCache.overviewBulk = { data: localCached, time: Date.now(), node: activeNode };
-            setTimeout(() => { fetchLiveBulk(true).catch(() => { }); }, 15);
+        const localStamp = localCached ? (localCached.fetchedAt || localCached.time || 0) : 0;
+        if (localCached && (localCached.aqi || localCached.weather) && localStamp > 0 && (Date.now() - localStamp) < 30000) {
+            apiCache.liveBulk = { data: localCached, time: localStamp, node: activeNode };
+            apiCache.overviewBulk = { data: localCached, time: localStamp, node: activeNode };
             return localCached;
         }
     }

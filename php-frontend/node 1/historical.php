@@ -10,7 +10,7 @@ $req_subtab = (isset($_GET['tab']) && in_array($_GET['tab'], ['aqi', 'weather', 
 $req_range_days = (isset($_GET['days']) && in_array((int)$_GET['days'], [1, 3, 7, 30])) ? (int)$_GET['days'] : 1;
 $valid_params = [
     'cpcb_aqi', 'pm25', 'pm10', 'co', 'no2', 'o3',
-    'temperature', 'humidity', 'wind_speed', 'wind_gust', 'wind_direction', 'rain_gauge', 'pressure', 'uv_index', 'solar_radiation',
+    'temperature', 'humidity', 'wind_speed', 'wind_gust', 'wind_direction', 'rain_gauge', 'pressure', 'uv_index', 'solar_radiation', 'visibility_km',
     'soil_temperature', 'soil_humidity', 'soil_moisture', 'soil_ph', 'soil_conductivity'
 ];
 $default_param = ($req_subtab === 'soil') ? 'soil_moisture' : (($req_subtab === 'weather') ? 'temperature' : 'cpcb_aqi');
@@ -398,6 +398,13 @@ $init_history_json = 'null';
                 </div>
                 <div class="trend-check-box"><?= $req_param === 'rain_gauge' ? '✓' : '' ?></div>
               </div>
+              <div class="trend-dropdown-item <?= $req_param === 'visibility_km' ? 'active' : '' ?>" data-param="visibility_km" onclick="selectTrendParam('visibility_km', '👁️', 'Visibility', 'km')">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-base">👁️</span>
+                  <span>Visibility</span>
+                </div>
+                <div class="trend-check-box"><?= $req_param === 'visibility_km' ? '✓' : '' ?></div>
+              </div>
               <div class="trend-dropdown-item <?= $req_param === 'pressure' ? 'active' : '' ?>" data-param="pressure" onclick="selectTrendParam('pressure', '⏱️', 'Pressure', 'mb')">
                 <div class="flex items-center gap-2.5">
                   <span class="text-base">⏱️</span>
@@ -771,6 +778,7 @@ var currentRangeDays = _initState.days;
 var historicalDataAqi = [];
 var historicalDataWeather = [];
 var historicalDataOtherWeather = [];
+var historicalDataVisibility = [];
 var currentN1HistWeatherTableGroup = 'weather';
 var chartInstance = null;
 var filteredDayData = [];
@@ -1038,7 +1046,7 @@ var PARAM_COLORS = {
     co: '#16a34a', no2: '#9333ea', o3: '#d97706',
     temperature: '#00bfa5', humidity: '#00bfa5',
     wind_speed: '#4f46e5', wind_gust: '#8b5cf6',
-    wind_direction: '#0284c7', rain_gauge: '#0891b2',
+    wind_direction: '#0284c7', rain_gauge: '#0891b2', visibility_km: '#22d3ee',
     pressure: '#ec4899', uv_index: '#f43f5e', solar_radiation: '#f59e0b',
     soil_temperature: '#d97706', soil_humidity: '#0284c7', soil_ph: '#10b981'
 };
@@ -1090,7 +1098,7 @@ var PARAM_UNITS = {
     cpcb_aqi: '', aqi: '', pm25: 'µg/m³', pm10: 'µg/m³',
     co: 'mg/m³', no2: 'µg/m³', o3: 'µg/m³',
     temperature: '°C', humidity: '%',
-    wind_speed: 'km/h', wind_gust: 'km/h', wind_direction: '°', rain_gauge: 'mm',
+    wind_speed: 'km/h', wind_gust: 'km/h', wind_direction: '°', rain_gauge: 'mm', visibility_km: 'km',
     pressure: 'mb', uv_index: '', solar_radiation: 'W/m²',
     soil_temperature: '°C', soil_humidity: '%', soil_moisture: '%', soil_ph: 'pH', soil_conductivity: 'µS/cm'
 };
@@ -1133,6 +1141,7 @@ function getParamDisplayName(param) {
     if (param === 'wind_speed') return 'Wind Speed';
     if (param === 'wind_gust') return 'Wind Gust';
     if (param === 'rain_gauge') return 'Rainfall';
+    if (param === 'visibility_km') return 'Visibility';
     if (param === 'pressure') return 'Pressure';
     if (param === 'uv_index') return 'UV Index';
     if (param === 'solar_radiation') return 'Solar Radiation';
@@ -1288,6 +1297,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
             historicalDataAqi = window.INITIAL_HISTORY.aqi || [];
             historicalDataWeather = window.INITIAL_HISTORY.weather || [];
             historicalDataOtherWeather = window.INITIAL_HISTORY.other_weather || [];
+            historicalDataVisibility = window.INITIAL_HISTORY.visibility || [];
             window.INITIAL_HISTORY = null;
             try {
                 if (typeof window.setLocalCache === 'function') {
@@ -1299,18 +1309,22 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
             // Silently fetch fresh data in background to ensure all latest hours & Node 2 Pressure/UV/Solar are rendered
             fetchRangeData(queryDate, days, true).then(freshData => {
                 if (reqId !== latestHistoryReqId || Number(currentRangeDays) !== Number(days)) return;
-                if (freshData && ((freshData.aqi && freshData.aqi.length > 0) || (freshData.weather && freshData.weather.length > 0) || (freshData.other_weather && freshData.other_weather.length > 0))) {
+                if (freshData && ((freshData.aqi && freshData.aqi.length > 0) || (freshData.weather && freshData.weather.length > 0) || (freshData.other_weather && freshData.other_weather.length > 0) || (freshData.visibility && freshData.visibility.length > 0))) {
                     const prevLenAqi = historicalDataAqi.length;
                     const prevLenW = historicalDataWeather.length;
                     const prevLenOther = (historicalDataOtherWeather || []).length;
+                    const prevLenVis = (historicalDataVisibility || []).length;
                     const newLenAqi = (freshData.aqi || []).length;
                     const newLenW = (freshData.weather || []).length;
                     const newOther = freshData.other_weather || [];
                     const newLenOther = newOther.length;
-                    if (prevLenAqi !== newLenAqi || prevLenW !== newLenW || prevLenOther !== newLenOther || newOther[0]?.timestamp !== historicalDataOtherWeather?.[0]?.timestamp) {
+                    const newVis = freshData.visibility || [];
+                    const newLenVis = newVis.length;
+                    if (prevLenAqi !== newLenAqi || prevLenW !== newLenW || prevLenOther !== newLenOther || prevLenVis !== newLenVis || newOther[0]?.timestamp !== historicalDataOtherWeather?.[0]?.timestamp) {
                         historicalDataAqi = freshData.aqi || [];
                         historicalDataWeather = freshData.weather || [];
                         historicalDataOtherWeather = newOther;
+                        historicalDataVisibility = newVis;
                         renderUI();
                     }
                 }
@@ -1332,6 +1346,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
             historicalDataAqi = cached.aqi || [];
             historicalDataWeather = cached.weather || [];
             historicalDataOtherWeather = cached.other_weather || [];
+            historicalDataVisibility = cached.visibility || [];
             renderUI();
             prefetchOtherRanges(queryDate);
 
@@ -1341,18 +1356,22 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
             if (isToday || ageMs > 30000 || missingOther) {
                 fetchRangeData(queryDate, days, true).then(freshData => {
                     if (reqId !== latestHistoryReqId || Number(currentRangeDays) !== Number(days)) return;
-                    if (freshData && ((freshData.aqi && freshData.aqi.length > 0) || (freshData.weather && freshData.weather.length > 0) || (freshData.other_weather && freshData.other_weather.length > 0))) {
+                    if (freshData && ((freshData.aqi && freshData.aqi.length > 0) || (freshData.weather && freshData.weather.length > 0) || (freshData.other_weather && freshData.other_weather.length > 0) || (freshData.visibility && freshData.visibility.length > 0))) {
                         const prevLenAqi = historicalDataAqi.length;
                         const prevLenW = historicalDataWeather.length;
                         const prevLenOther = (historicalDataOtherWeather || []).length;
+                        const prevLenVis = (historicalDataVisibility || []).length;
                         const newLenAqi = (freshData.aqi || []).length;
                         const newLenW = (freshData.weather || []).length;
                         const newOther = freshData.other_weather || [];
                         const newLenOther = newOther.length;
-                        if (prevLenAqi !== newLenAqi || prevLenW !== newLenW || prevLenOther !== newLenOther || newOther[0]?.timestamp !== historicalDataOtherWeather?.[0]?.timestamp) {
+                        const newVis = freshData.visibility || [];
+                        const newLenVis = newVis.length;
+                        if (prevLenAqi !== newLenAqi || prevLenW !== newLenW || prevLenOther !== newLenOther || prevLenVis !== newLenVis || newOther[0]?.timestamp !== historicalDataOtherWeather?.[0]?.timestamp) {
                             historicalDataAqi = freshData.aqi || [];
                             historicalDataWeather = freshData.weather || [];
                             historicalDataOtherWeather = newOther;
+                            historicalDataVisibility = newVis;
                             renderUI();
                         }
                     }
@@ -1371,13 +1390,15 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
                     historicalDataAqi = mc.aqi || [];
                     historicalDataWeather = mc.weather || [];
                     historicalDataOtherWeather = mc.other_weather || [];
+                    historicalDataVisibility = mc.visibility || [];
                     renderUI();
                     fetchRangeData(queryDate, 1, true).then(freshData => {
                         if (reqId !== latestHistoryReqId || Number(currentRangeDays) !== 1) return;
-                        if (freshData && ((freshData.aqi && freshData.aqi.length > 0) || (freshData.weather && freshData.weather.length > 0) || (freshData.other_weather && freshData.other_weather.length > 0))) {
+                        if (freshData && ((freshData.aqi && freshData.aqi.length > 0) || (freshData.weather && freshData.weather.length > 0) || (freshData.other_weather && freshData.other_weather.length > 0) || (freshData.visibility && freshData.visibility.length > 0))) {
                             historicalDataAqi = freshData.aqi || [];
                             historicalDataWeather = freshData.weather || [];
                             historicalDataOtherWeather = freshData.other_weather || [];
+                            historicalDataVisibility = freshData.visibility || [];
                             renderUI();
                         }
                     }).catch(() => {});
@@ -1412,6 +1433,7 @@ async function fetchAllHistory(forcedDate = null, skipCache = false, silent = fa
         historicalDataAqi = newAqi;
         historicalDataWeather = newWeather;
         historicalDataOtherWeather = newOtherWeather;
+        historicalDataVisibility = data.visibility || [];
         
         if (chartLoading) chartLoading.style.display = 'none';
         if (chartCanvas) chartCanvas.style.opacity = '1';
@@ -1453,6 +1475,7 @@ function updateTrendLegend(paramKey, label) {
         'wind_speed': '#0d9488',
         'wind_gust': '#0891b2',
         'rain_gauge': '#2563eb',
+        'visibility_km': '#22d3ee',
         'pressure': '#ec4899',
         'uv_index': '#f59e0b',
         'solar_radiation': '#f59e0b',
@@ -1604,6 +1627,7 @@ function setParam(param, skipRender = false) {
         'wind_speed': { icon: '💨', label: 'Wind Speed', unit: 'km/h', color: '#0d9488' },
         'wind_gust': { icon: '⚡', label: 'Wind Gust', unit: 'km/h', color: '#0891b2' },
         'rain_gauge': { icon: '🌧️', label: 'Precipitation', unit: 'mm', color: '#2563eb' },
+        'visibility_km': { icon: '👁️', label: 'Visibility', unit: 'km', color: '#22d3ee' },
         'pressure': { icon: '⏱️', label: 'Pressure', unit: 'mb', color: '#ec4899' },
         'uv_index': { icon: '☀️', label: 'UV Index', unit: '', color: '#f59e0b' },
         'solar_radiation': { icon: '☀️', label: 'Solar Radiation', unit: 'W/m²', color: '#f59e0b' },
@@ -1741,6 +1765,26 @@ function renderUI(skipDayFilter = false) {
                         pressure: oItem.pressure ?? null,
                         uv_index: oItem.uv_index ?? null,
                         solar_radiation: oItem.solar_radiation ?? null,
+                        isMissing: false
+                    });
+                }
+            });
+        }
+
+        if (currentSubTab === 'weather' && Array.isArray(historicalDataVisibility) && historicalDataVisibility.length > 0) {
+            historicalDataVisibility.forEach(vItem => {
+                if (!vItem || !vItem.timestamp) return;
+                const t = parseIsoLocal(vItem.timestamp);
+                if (t < startWindow || t > endWindow) return;
+                const { datePad, hrPad, hrKey } = extractHourSlot(vItem.timestamp);
+                const existing = hourlyMap.get(hrKey);
+                if (existing) {
+                    if (existing.visibility_km == null && vItem.visibility_km != null) existing.visibility_km = Number(vItem.visibility_km);
+                } else if (vItem.visibility_km != null) {
+                    hourlyMap.set(hrKey, {
+                        timestamp: `${datePad}T${hrPad}:00:00`,
+                        temperature: null, humidity: null, wind_speed: null, wind_gust: null, wind_direction: null, rain_gauge: null,
+                        visibility_km: Number(vItem.visibility_km),
                         isMissing: false
                     });
                 }
@@ -2136,6 +2180,7 @@ function renderUI(skipDayFilter = false) {
             'wind_speed': { icon: '💨', label: 'Wind Speed', unit: 'km/h', color: '#0d9488' },
             'wind_gust': { icon: '⚡', label: 'Wind Gust', unit: 'km/h', color: '#0891b2' },
             'rain_gauge': { icon: '🌧️', label: 'Precipitation', unit: 'mm', color: '#2563eb' },
+        'visibility_km': { icon: '👁️', label: 'Visibility', unit: 'km', color: '#22d3ee' },
             'pressure': { icon: '⏱️', label: 'Pressure', unit: 'mb', color: '#ec4899' },
             'uv_index': { icon: '☀️', label: 'UV Index', unit: '', color: '#f59e0b' },
             'solar_radiation': { icon: '☀️', label: 'Solar Radiation', unit: 'W/m²', color: '#f59e0b' },
@@ -2187,6 +2232,9 @@ function renderUI(skipDayFilter = false) {
                         if ((val === null || val === undefined || val === '') && currentParam === 'humidity') {
                             val = d.humidity != null ? d.humidity : (d.soil_moisture != null ? d.soil_moisture : d.soil_humidity);
                         }
+                        if ((val === null || val === undefined || val === '') && currentParam === 'visibility_km' && typeof window.resolveWeatherRowVisibilityKm === 'function') {
+                            val = window.resolveWeatherRowVisibilityKm(d, { aqiHist: historicalDataAqi, otherWeatherHist: historicalDataOtherWeather, allowOtherWeatherFallback: true });
+                        }
                         if (val !== null && val !== undefined && val !== '') {
                             const num = parseFloat(val);
                             if (!isNaN(num)) hourMap[hr] = num;
@@ -2231,6 +2279,9 @@ function renderUI(skipDayFilter = false) {
                 }
                 if ((val === null || val === undefined || val === '') && currentParam === 'humidity') {
                     val = d.humidity != null ? d.humidity : (d.soil_moisture != null ? d.soil_moisture : d.soil_humidity);
+                }
+                if ((val === null || val === undefined || val === '') && currentParam === 'visibility_km' && typeof window.resolveWeatherRowVisibilityKm === 'function') {
+                    val = window.resolveWeatherRowVisibilityKm(d, { aqiHist: historicalDataAqi, otherWeatherHist: historicalDataOtherWeather, allowOtherWeatherFallback: true });
                 }
                 if (val !== null && val !== undefined && val !== '') {
                     const num = parseFloat(val);
@@ -2627,6 +2678,7 @@ function renderUI(skipDayFilter = false) {
                 <th style="padding: 11px 16px; font-weight: 700; white-space: nowrap; color: #0891b2;">Wind Gust (km/h)</th>
                 <th style="padding: 11px 16px; font-weight: 700; white-space: nowrap; color: #64748b;">Wind Dir</th>
                 <th style="padding: 11px 16px; font-weight: 700; white-space: nowrap; color: #2563eb;">Rain (mm)</th>
+                <th style="padding: 11px 16px; font-weight: 700; white-space: nowrap; color: #0891b2;">Visibility (km)</th>
             `;
             
             tbody.innerHTML = tableRows.map((d, i) => {
@@ -2667,6 +2719,14 @@ function renderUI(skipDayFilter = false) {
                 const rainCell = (d.rain_gauge != null && d.rain_gauge !== '') 
                     ? `<span style="color: #2563eb; font-weight: 700; font-family: var(--font-mono);">${Number(d.rain_gauge).toFixed(1)}</span>` 
                     : emptyCell;
+                const visVal = (d.visibility_km != null && d.visibility_km !== '')
+                    ? Number(d.visibility_km)
+                    : ((typeof window.resolveWeatherRowVisibilityKm === 'function')
+                        ? window.resolveWeatherRowVisibilityKm(d, { aqiHist: historicalDataAqi, otherWeatherHist: historicalDataOtherWeather, allowOtherWeatherFallback: true })
+                        : null);
+                const visCell = (visVal != null && Number.isFinite(visVal))
+                    ? `<span style="color: #0891b2; font-weight: 700; font-family: var(--font-mono);">${Number(visVal).toFixed(1)} km</span>`
+                    : emptyCell;
 
                 return `<tr style="border-bottom: 1px solid #f1f5f9; background-color: ${isMissing ? '#fffdfa' : (i % 2 === 0 ? '#ffffff' : '#f8fafc')};">
                     <td style="padding: 10px 16px; color: ${isMissing ? '#64748b' : '#0f172a'}; font-weight: 600; white-space: nowrap;">${dateStr}</td>
@@ -2677,6 +2737,7 @@ function renderUI(skipDayFilter = false) {
                     <td style="padding: 10px 16px;">${gustCell}</td>
                     <td style="padding: 10px 16px;">${dirCell}</td>
                     <td style="padding: 10px 16px;">${rainCell}</td>
+                    <td style="padding: 10px 16px;">${visCell}</td>
                 </tr>`;
             }).join('');
         }

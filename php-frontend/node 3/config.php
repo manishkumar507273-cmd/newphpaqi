@@ -11,13 +11,13 @@ return [
     'name'        => 'Node 3 - Field Station',
     'short_name'  => 'Node 3',
     'station_tag' => '',
-    'status'      => 'OFFLINE',
+    'status'      => 'ONLINE',
     'is_active'   => true,
-    'has_data'    => false,
+    'has_data'    => true,
 
     'supabase'    => [
-        'url'        => getenv('SUPABASE_URL_NODE3') ?: ($_ENV['SUPABASE_URL_NODE3'] ?? (getenv('VITE_SUPABASE_URL_NODE3') ?: ($_ENV['VITE_SUPABASE_URL_NODE3'] ?? ''))),
-        'anon_key'   => getenv('SUPABASE_ANON_KEY_NODE3') ?: ($_ENV['SUPABASE_ANON_KEY_NODE3'] ?? (getenv('VITE_SUPABASE_ANON_KEY_NODE3') ?: ($_ENV['VITE_SUPABASE_ANON_KEY_NODE3'] ?? ''))),
+        'url'        => getenv('SUPABASE_URL_NODE3') ?: ($_ENV['SUPABASE_URL_NODE3'] ?? (getenv('VITE_SUPABASE_URL_NODE3') ?: ($_ENV['VITE_SUPABASE_URL_NODE3'] ?? 'https://nahabhzcaeppbteuxogg.supabase.co'))),
+        'anon_key'   => getenv('SUPABASE_ANON_KEY_NODE3') ?: ($_ENV['SUPABASE_ANON_KEY_NODE3'] ?? (getenv('VITE_SUPABASE_ANON_KEY_NODE3') ?: ($_ENV['VITE_SUPABASE_ANON_KEY_NODE3'] ?? 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ'))),
         'secret_key' => getenv('SUPABASE_KEY_NODE3') ?: ($_ENV['SUPABASE_KEY_NODE3'] ?? ''),
     ],
 
@@ -32,11 +32,15 @@ return [
     ],
 
     'tables'      => [
-        'aqi_live'           => getenv('TABLE_AQI_LIVE_NODE3') ?: ($_ENV['TABLE_AQI_LIVE_NODE3'] ?? 'AQI_LIVE_NODE3'),
-        'aqi_historical'     => getenv('TABLE_AQI_HISTORICAL_NODE3') ?: ($_ENV['TABLE_AQI_HISTORICAL_NODE3'] ?? 'AQI_NODE3'),
-        'weather_live'       => getenv('TABLE_WEATHER_LIVE_NODE3') ?: ($_ENV['TABLE_WEATHER_LIVE_NODE3'] ?? (getenv('TABLE_SOIL_LIVE_NODE3') ?: ($_ENV['TABLE_SOIL_LIVE_NODE3'] ?? 'SOIL_LIVE_NODE3'))),
-        'weather_historical' => getenv('TABLE_WEATHER_HISTORICAL_NODE3') ?: ($_ENV['TABLE_WEATHER_HISTORICAL_NODE3'] ?? (getenv('TABLE_SOIL_HISTORICAL_NODE3') ?: ($_ENV['TABLE_SOIL_HISTORICAL_NODE3'] ?? 'SOIL_NODE3'))),
-        'forecast_24h'       => getenv('TABLE_FORECAST_NODE3') ?: ($_ENV['TABLE_FORECAST_NODE3'] ?? 'aqi_forecasts_node3_24h'),
+        'aqi_live'                 => getenv('TABLE_AQI_LIVE_NODE3') ?: ($_ENV['TABLE_AQI_LIVE_NODE3'] ?? 'AQI_LIVE_NODE3'),
+        'aqi_historical'           => getenv('TABLE_AQI_HISTORICAL_NODE3') ?: ($_ENV['TABLE_AQI_HISTORICAL_NODE3'] ?? 'AQI_NODE3'),
+        'weather_live'             => getenv('TABLE_WEATHER_LIVE_NODE3') ?: ($_ENV['TABLE_WEATHER_LIVE_NODE3'] ?? (getenv('TABLE_SOIL_LIVE_NODE3') ?: ($_ENV['TABLE_SOIL_LIVE_NODE3'] ?? 'SOIL_LIVE_NODE3'))),
+        'weather_historical'       => getenv('TABLE_WEATHER_HISTORICAL_NODE3') ?: ($_ENV['TABLE_WEATHER_HISTORICAL_NODE3'] ?? (getenv('TABLE_SOIL_HISTORICAL_NODE3') ?: ($_ENV['TABLE_SOIL_HISTORICAL_NODE3'] ?? 'SOIL_NODE3'))),
+        'other_weather_live'       => getenv('TABLE_OTHER_WEATHER_LIVE_NODE3') ?: ($_ENV['TABLE_OTHER_WEATHER_LIVE_NODE3'] ?? 'WEATHER_LIVE_NODE3'),
+        'other_weather_historical' => getenv('TABLE_OTHER_WEATHER_HISTORICAL_NODE3') ?: ($_ENV['TABLE_OTHER_WEATHER_HISTORICAL_NODE3'] ?? 'WEATHER_NODE3'),
+        'visibility_live'          => getenv('TABLE_VISIBILITY_LIVE_NODE3') ?: ($_ENV['TABLE_VISIBILITY_LIVE_NODE3'] ?? 'VISIBILITY_LIVE_NODE3'),
+        'visibility_historical'    => getenv('TABLE_VISIBILITY_HISTORICAL_NODE3') ?: ($_ENV['TABLE_VISIBILITY_HISTORICAL_NODE3'] ?? 'VISIBILITY_NODE3'),
+        'forecast_24h'             => getenv('TABLE_FORECAST_NODE3') ?: ($_ENV['TABLE_FORECAST_NODE3'] ?? 'aqi_forecasts_node3_24h'),
     ],
 
     'sensors'     => [

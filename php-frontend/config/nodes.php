@@ -74,25 +74,38 @@ if (!function_exists('smartairnet_get_active_node_config')) {
 
 if (!function_exists('smartairnet_calc_visibility_km')) {
     /**
-     * Koschmieder atmospheric visibility estimate (km) for clear-to-hazy conditions.
-     * Note: Overestimates visibility during active rain or dense fog.
-     * Returns null if any of the five required parameters is missing or invalid.
+     * Enhanced Koschmieder atmospheric visibility estimate (km) using all available sensors:
+     *   Required: PM2.5 (µg/m³), PM10 (µg/m³), Relative Humidity (%), NO2 (µg/m³)
+     *   Optional (used when present):
+     *     - Pressure (hPa; defaults to 1013.25 hPa if barometer unavailable)
+     *     - Temperature (°C; computes Magnus dew-point depression for fog/mist extinction)
+     *     - Rain (mm; adds raindrop optical extinction when rain > 0)
+     *     - Wind Speed (km/h; adds stagnant-mist term when calm & humid)
      */
-    function smartairnet_calc_visibility_km($pm25, $pm10, $humidity, $no2, $pressure): ?float {
-        $inputs = [$pm25, $pm10, $humidity, $no2, $pressure];
-        foreach ($inputs as $v) {
+    function smartairnet_calc_visibility_km(
+        $pm25,
+        $pm10,
+        $humidity,
+        $no2,
+        $pressure = null,
+        $temperature = null,
+        $rain = null,
+        $windSpeed = null
+    ): ?float {
+        $required = [$pm25, $pm10, $humidity, $no2];
+        foreach ($required as $v) {
             if ($v === null || $v === '' || is_bool($v) || !is_numeric($v)) {
                 return null;
             }
         }
-        $p25  = (float)$pm25;
-        $p10  = (float)$pm10;
-        $hum  = (float)$humidity;
-        $n2   = (float)$no2;
-        $pr   = (float)$pressure;
-        if ($pr <= 0) {
-            return null;
-        }
+        $p25 = max(0.0, (float)$pm25);
+        $p10 = max(0.0, (float)$pm10);
+        $hum = max(0.0, min(100.0, (float)$humidity));
+        $n2  = max(0.0, (float)$no2);
+        $pr  = ($pressure !== null && $pressure !== '' && !is_bool($pressure) && is_numeric($pressure) && (float)$pressure > 0)
+            ? (float)$pressure
+            : 1013.25;
+
         $cappedHum    = min($hum, 95.0);
         $humTermDenom = 1.0 - ($cappedHum / 100.0);
         if ($humTermDenom <= 0.0) {
@@ -104,6 +117,30 @@ if (!function_exists('smartairnet_calc_visibility_km')) {
             0.0035 * (1.0 / $humTermDenom) * $p25 +
             0.0006 * $coarseDust +
             0.000175 * $n2;
+
+        // Rain optical extinction (Marshall-Palmer-style raindrop scattering)
+        if ($rain !== null && $rain !== '' && !is_bool($rain) && is_numeric($rain) && (float)$rain > 0.0) {
+            $betaExt += 0.25 * pow((float)$rain, 0.63);
+        }
+
+        // Fog / mist extinction from Magnus dew-point depression when temperature is available
+        if ($temperature !== null && $temperature !== '' && !is_bool($temperature) && is_numeric($temperature) && $hum >= 85.0) {
+            $tempC = (float)$temperature;
+            $rhSafe = max(1.0, min(100.0, $hum));
+            $gamma = (17.27 * $tempC) / (237.7 + $tempC) + log($rhSafe / 100.0);
+            $dewPoint = (237.7 * $gamma) / (17.27 - $gamma);
+            $spread = max(0.0, $tempC - $dewPoint);
+            if ($spread < 2.5) {
+                $fogWeight = pow((2.5 - $spread) / 2.5, 2.0) * (($hum - 85.0) / 15.0);
+                $betaExt += 0.65 * $fogWeight;
+            }
+        }
+
+        // Stagnant calm-wind mist factor when wind < 1.5 km/h & RH >= 85%
+        if ($windSpeed !== null && $windSpeed !== '' && !is_bool($windSpeed) && is_numeric($windSpeed) && (float)$windSpeed < 1.5 && $hum >= 85.0) {
+            $betaExt += 0.15 * ((1.5 - max(0.0, (float)$windSpeed)) / 1.5);
+        }
+
         if (!is_finite($betaExt) || $betaExt <= 0.0) {
             return null;
         }
@@ -186,12 +223,15 @@ if (!function_exists('smartairnet_resolve_weather_row_visibility')) {
         }
         $humidity = $rowHum ?? $extractNum($nearAqi, ['humidity']);
 
+        $nearOther = $allowOtherWeatherFallback ? $findNearest($otherWeatherHist) : null;
         $pressure = $extractNum($row, ['pressure', 'barometric_pressure']);
-        if ($pressure === null && $allowOtherWeatherFallback) {
-            $nearOther = $findNearest($otherWeatherHist);
+        if ($pressure === null && $nearOther) {
             $pressure = $extractNum($nearOther, ['pressure', 'barometric_pressure']);
         }
+        $temperature = $extractNum($row, ['temperature']) ?? $extractNum($nearAqi, ['temperature']);
+        $rain        = $extractNum($row, ['rain_gauge', 'rain']) ?? $extractNum($nearAqi, ['rain_gauge', 'rain']);
+        $windSpeed   = $extractNum($row, ['wind_speed']) ?? $extractNum($nearAqi, ['wind_speed']);
 
-        return smartairnet_calc_visibility_km($pm25, $pm10, $humidity, $no2, $pressure);
+        return smartairnet_calc_visibility_km($pm25, $pm10, $humidity, $no2, $pressure, $temperature, $rain, $windSpeed);
     }
 }

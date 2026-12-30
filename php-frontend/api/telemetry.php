@@ -91,6 +91,8 @@ if ($isNode2) {
     $TABLE_AQI_HISTORICAL  = $get_v_env('TABLE_AQI_HISTORICAL_NODE2') ?: ($nodeConfig['tables']['aqi_historical'] ?? 'AQI_NODE2');
     $TABLE_WEATHER_LIVE    = $get_v_env('TABLE_WEATHER_LIVE_NODE2') ?: ($get_v_env('TABLE_SOIL_LIVE_NODE2') ?: ($nodeConfig['tables']['weather_live'] ?? 'SOIL_LIVE_NODE2'));
     $TABLE_WEATHER_HIST    = $get_v_env('TABLE_WEATHER_HISTORICAL_NODE2') ?: ($get_v_env('TABLE_SOIL_HISTORICAL_NODE2') ?: ($nodeConfig['tables']['weather_historical'] ?? 'SOIL_NODE2'));
+    $TABLE_VISIBILITY_LIVE = $get_v_env('TABLE_VISIBILITY_LIVE_NODE2') ?: ($nodeConfig['tables']['visibility_live'] ?? 'VISIBILITY_LIVE_NODE2');
+    $TABLE_VISIBILITY_HIST = $get_v_env('TABLE_VISIBILITY_HISTORICAL_NODE2') ?: ($nodeConfig['tables']['visibility_historical'] ?? 'VISIBILITY_NODE2');
 } elseif ($reqNode === '3' || $reqNode === '4') {
     $nSuffix = ($reqNode === '4') ? 'NODE4' : 'NODE3';
     $supabaseUrl = $get_v_env("SUPABASE_URL_{$nSuffix}") ?: ($get_v_env("VITE_SUPABASE_URL_{$nSuffix}") ?: ($nodeConfig['supabase']['url'] ?? ''));
@@ -99,6 +101,8 @@ if ($isNode2) {
     $TABLE_AQI_HISTORICAL  = $get_v_env("TABLE_AQI_HISTORICAL_{$nSuffix}") ?: ($nodeConfig['tables']['aqi_historical'] ?? "AQI_{$nSuffix}");
     $TABLE_WEATHER_LIVE    = $get_v_env("TABLE_WEATHER_LIVE_{$nSuffix}") ?: ($get_v_env("TABLE_SOIL_LIVE_{$nSuffix}") ?: ($nodeConfig['tables']['weather_live'] ?? "SOIL_LIVE_{$nSuffix}"));
     $TABLE_WEATHER_HIST    = $get_v_env("TABLE_WEATHER_HISTORICAL_{$nSuffix}") ?: ($get_v_env("TABLE_SOIL_HISTORICAL_{$nSuffix}") ?: ($nodeConfig['tables']['weather_historical'] ?? "SOIL_{$nSuffix}"));
+    $TABLE_VISIBILITY_LIVE = $get_v_env("TABLE_VISIBILITY_LIVE_{$nSuffix}") ?: ($nodeConfig['tables']['visibility_live'] ?? '');
+    $TABLE_VISIBILITY_HIST = $get_v_env("TABLE_VISIBILITY_HISTORICAL_{$nSuffix}") ?: ($nodeConfig['tables']['visibility_historical'] ?? '');
 } else {
     $supabaseUrl = $supabaseUrlNode1 ?: ($get_v_env('VITE_SUPABASE_URL') ?: $get_v_env('SUPABASE_URL'));
     $supabaseKey = $supabaseKeyNode1 ?: ($get_v_env('VITE_SUPABASE_ANON_KEY') ?: $get_v_env('SUPABASE_KEY'));
@@ -106,11 +110,13 @@ if ($isNode2) {
     $TABLE_AQI_HISTORICAL  = $get_v_env('TABLE_AQI_HISTORICAL') ?: ($get_v_env('SOURCE_AQI_TABLE') ?: ($nodeConfig['tables']['aqi_historical'] ?? 'AQI_NODE1'));
     $TABLE_WEATHER_LIVE    = $get_v_env('TABLE_WEATHER_LIVE') ?: ($nodeConfig['tables']['weather_live'] ?? 'WEATHER_LIVE_NODE1');
     $TABLE_WEATHER_HIST    = $get_v_env('TABLE_WEATHER_HISTORICAL') ?: ($nodeConfig['tables']['weather_historical'] ?? 'WEATHER_NODE1');
+    $TABLE_VISIBILITY_LIVE = $get_v_env('TABLE_VISIBILITY_LIVE') ?: ($nodeConfig['tables']['visibility_live'] ?? 'VISIBILITY_LIVE_NODE1');
+    $TABLE_VISIBILITY_HIST = $get_v_env('TABLE_VISIBILITY_HISTORICAL') ?: ($nodeConfig['tables']['visibility_historical'] ?? 'VISIBILITY_NODE1');
 }
 
 $isFieldStation = in_array($reqNode, ['2', '3', '4'], true);
 $orderColLive = $isFieldStation ? 'id.desc' : 'created_at.desc.nullslast';
-$orderColHist = $isFieldStation ? 'timestamp.desc.nullslast' : 'timestamp_hour.desc';
+$orderColHist = ($reqNode === '3') ? 'hour_bucket.desc.nullslast' : ($isFieldStation ? 'timestamp.desc.nullslast' : 'timestamp_hour.desc');
 
 $action = isset($_GET['action']) ? $_GET['action'] : '';
 $limit  = isset($_GET['limit'])  ? intval($_GET['limit'])  : 50;
@@ -222,6 +228,91 @@ function fetchParallel(array $urls, string $key): array {
 }
 
 /** Single fetch (used for actions that only need one URL). */
+function postSupabaseRow(string $url, string $key, array $row): bool {
+    $ch = @curl_init($url);
+    if (!$ch) return false;
+    @curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($row),
+        CURLOPT_HTTPHEADER     => [
+            "apikey: {$key}",
+            "Authorization: Bearer {$key}",
+            'Content-Type: application/json',
+            'Prefer: return=minimal',
+        ],
+        CURLOPT_TIMEOUT_MS     => 1500,
+        CURLOPT_SSL_VERIFYPEER => false,
+    ]);
+    @curl_exec($ch);
+    $code = @curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    @curl_close($ch);
+    return ($code >= 200 && $code < 300);
+}
+
+function isTelemetryTimestampFresh(?string $ts, int $maxAgeSeconds = 300): bool {
+    if (!$ts) return false;
+    $ep = strtotime($ts);
+    if ($ep === false) return false;
+    $age = time() - $ep;
+    return ($age <= $maxAgeSeconds && $age >= -600);
+}
+
+function syncNodeVisibilityLive(string $reqNode, string $sbUrl, string $sbKey, string $visLiveTbl, array &$res): void {
+    if (!$visLiveTbl || !$sbUrl || !$sbKey || !function_exists('smartairnet_calc_visibility_km')) return;
+    $aqi = $res['aqi'] ?? null;
+    $w   = $res['weather'] ?? null;
+    $isAqiFresh = is_array($aqi) && isTelemetryTimestampFresh($aqi['timestamp'] ?? ($aqi['created_at'] ?? null), 300);
+    $isWFresh   = is_array($w) && isTelemetryTimestampFresh($w['timestamp'] ?? ($w['created_at'] ?? null), 300);
+    $computedVisRow = null;
+    if ($isAqiFresh && $isWFresh) {
+        $pm25 = $aqi['pm2_5'] ?? ($aqi['pm25'] ?? ($aqi['pm2.5'] ?? null));
+        $pm10 = $aqi['pm10'] ?? null;
+        $no2  = $aqi['no2'] ?? null;
+        $wHum = (isset($w['humidity']) && (!isset($w['soil_humidity']) || (float)$w['humidity'] !== (float)$w['soil_humidity'])) ? $w['humidity'] : null;
+        $hum  = ($reqNode === '2' || $reqNode === '3') ? ($aqi['humidity'] ?? $wHum) : ($wHum ?? ($aqi['humidity'] ?? null));
+        $press = $w['pressure'] ?? ($w['barometric_pressure'] ?? null);
+        $temp  = $w['temperature'] ?? ($aqi['temperature'] ?? null);
+        $rain  = $w['rain_gauge'] ?? ($aqi['rain_gauge'] ?? null);
+        $wind  = $w['wind_speed'] ?? ($aqi['wind_speed'] ?? null);
+        $visKm = smartairnet_calc_visibility_km($pm25, $pm10, $hum, $no2, $press, $temp, $rain, $wind);
+        if ($visKm !== null && is_finite($visKm)) {
+            $meta = function_exists('smartairnet_visibility_status') ? smartairnet_visibility_status($visKm) : ['label' => 'Clear'];
+            $tsCol = ($reqNode === '2') ? 'timestamp' : 'created_at';
+            $computedVisRow = [
+                $tsCol              => gmdate('c'),
+                'visibility_km'     => round($visKm, 2),
+                'visibility_status' => $meta['label'],
+                'pm2_5'             => is_numeric($pm25) ? round((float)$pm25, 3) : null,
+                'pm10'              => is_numeric($pm10) ? round((float)$pm10, 3) : null,
+                'humidity'          => is_numeric($hum) ? round((float)$hum, 2) : null,
+                'no2'               => is_numeric($no2) ? round((float)$no2, 3) : null,
+                'pressure'          => is_numeric($press) ? round((float)$press, 1) : null,
+                'temperature'       => is_numeric($temp) ? round((float)$temp, 2) : null,
+                'rain_gauge'        => is_numeric($rain) ? round((float)$rain, 2) : null,
+                'wind_speed'        => is_numeric($wind) ? round((float)$wind, 2) : null,
+            ];
+            $pushCkey = "vis_last_push_n{$reqNode}";
+            if (cacheGet($pushCkey, 55) === null) {
+                if (postSupabaseRow(rtrim($sbUrl, '/') . "/rest/v1/{$visLiveTbl}", $sbKey, $computedVisRow)) {
+                    cacheSet($pushCkey, ['ts' => time()]);
+                }
+            }
+        }
+    }
+    $visHistCkey = "vis_live_hist_n{$reqNode}_60";
+    $visHist = cacheGet($visHistCkey, 15);
+    if ($visHist === null) {
+        $rawVis = fetchSupabase(rtrim($sbUrl, '/') . "/rest/v1/{$visLiveTbl}?select=*&order=id.desc&limit=60", $sbKey);
+        $visHist = is_array($rawVis) ? $rawVis : [];
+        cacheSet($visHistCkey, $visHist);
+    }
+    $res['visibility_history'] = $visHist;
+    $latestVis = !empty($visHist) ? $visHist[0] : null;
+    $isVisFresh = is_array($latestVis) && isTelemetryTimestampFresh($latestVis['timestamp'] ?? ($latestVis['created_at'] ?? null), 300);
+    $res['visibility'] = $isVisFresh ? $latestVis : $computedVisRow;
+}
+
 function fetchSupabase(string $url, string $key) {
     $results = fetchParallel(['r' => $url], $key);
     return $results['r'];
@@ -289,7 +380,7 @@ function formatCoordsDmsPhp($lat, $lon) {
 
 function formatWeatherReading($row) {
     if (!$row) return null;
-    $tsRaw = $row['timestamp_hour'] ?? $row['created_at'] ?? $row['timestamp'] ?? null;
+    $tsRaw = $row['timestamp_hour'] ?? $row['hour_bucket'] ?? $row['created_at'] ?? $row['timestamp'] ?? null;
     $row['timestamp'] = parseToIstIso($tsRaw);
     if (isset($row['temperature']) && $row['temperature'] !== null) $row['temperature'] = adjustTemperature($row['temperature'], $tsRaw);
     if (isset($row['humidity']) && $row['humidity'] !== null) $row['humidity'] = round((float)$row['humidity'], 2);
@@ -315,21 +406,24 @@ function formatWeatherReading($row) {
     } elseif (isset($row['radiation']) && $row['radiation'] !== null) {
         $row['solar_radiation'] = round((float)$row['radiation'], 1);
     }
-    if (isset($row['soil_temperature']) && $row['soil_temperature'] !== null) $row['soil_temperature'] = round((float)$row['soil_temperature'], 1);
-    $soil_hum = $row['soil_moisture'] ?? ($row['soil_humidity'] ?? null);
+    $soil_temp = $row['soil_temperature'] ?? ($row['avg_soil_temperature'] ?? null);
+    if ($soil_temp !== null && $soil_temp !== '') $row['soil_temperature'] = round((float)$soil_temp, 1);
+    $soil_hum = $row['soil_moisture'] ?? ($row['avg_soil_moisture'] ?? ($row['soil_humidity'] ?? null));
     if ($soil_hum !== null && $soil_hum !== '') {
         $row['soil_humidity'] = round((float)$soil_hum, 1);
         $row['soil_moisture'] = round((float)$soil_hum, 1);
     }
-    // Node 2 fallback: if ambient temperature or humidity are empty but soil sensors exist, map them gracefully
+    // Node 2/3 fallback: if ambient temperature or humidity are empty but soil sensors exist, map them gracefully
     if ((!isset($row['temperature']) || $row['temperature'] === null) && isset($row['soil_temperature']) && $row['soil_temperature'] !== null) {
         $row['temperature'] = $row['soil_temperature'];
     }
     if ((!isset($row['humidity']) || $row['humidity'] === null) && $soil_hum !== null && $soil_hum !== '') {
         $row['humidity'] = round((float)$soil_hum, 1);
     }
-    if (isset($row['soil_ph']) && $row['soil_ph'] !== null) $row['soil_ph'] = round((float)$row['soil_ph'], 2);
-    if (isset($row['soil_conductivity']) && $row['soil_conductivity'] !== null) $row['soil_conductivity'] = round((float)$row['soil_conductivity'], 1);
+    $soil_ph = $row['soil_ph'] ?? ($row['avg_soil_ph'] ?? null);
+    if ($soil_ph !== null && $soil_ph !== '') $row['soil_ph'] = round((float)$soil_ph, 2);
+    $soil_ec = $row['soil_conductivity'] ?? ($row['soil_ec'] ?? ($row['avg_soil_ec'] ?? null));
+    if ($soil_ec !== null && $soil_ec !== '') $row['soil_conductivity'] = round((float)$soil_ec, 1);
     if (isset($row['latitude']) && $row['latitude'] !== null && $row['latitude'] !== '') $row['latitude'] = round((float)$row['latitude'], 4);
     if (isset($row['longitude']) && $row['longitude'] !== null && $row['longitude'] !== '') $row['longitude'] = round((float)$row['longitude'], 4);
     if (isset($row['coords_display']) && $row['coords_display'] !== null && $row['coords_display'] !== '') {
@@ -342,7 +436,7 @@ function formatWeatherReading($row) {
 
 function formatRawReading($raw) {
     if (!$raw) return null;
-    $tsRaw = $raw['timestamp_hour'] ?? $raw['created_at'] ?? $raw['timestamp'] ?? null;
+    $tsRaw = $raw['timestamp_hour'] ?? $raw['hour_bucket'] ?? $raw['created_at'] ?? $raw['timestamp'] ?? null;
 
     $rawPm25 = (isset($raw['pm2_5']) && $raw['pm2_5'] !== null && $raw['pm2_5'] !== '') ? (float)$raw['pm2_5'] : ((isset($raw['pm25']) && $raw['pm25'] !== null && $raw['pm25'] !== '') ? (float)$raw['pm25'] : ((isset($raw['pm2.5']) && $raw['pm2.5'] !== null && $raw['pm2.5'] !== '') ? (float)$raw['pm2.5'] : null));
     $rawPm10 = (isset($raw['pm10']) && $raw['pm10'] !== null && $raw['pm10'] !== '') ? (float)$raw['pm10'] : null;
@@ -1076,9 +1170,11 @@ switch ($action) {
         $res['last_rain_at'] = $last_rain_epoch > 0 ? date('c', $last_rain_epoch) : null;
         $res['is_rain_active_1h'] = $last_rain_epoch > 0 && (time() - $last_rain_epoch) <= 3600;
 
-        $n2OtherUrl = ($supabaseUrlNode2 ?: ($get_v_env('SUPABASE_URL_NODE2') ?: ($get_v_env('VITE_SUPABASE_URL_NODE2') ?: 'https://nahabhzcaeppbteuxogg.supabase.co'))) . "/rest/v1/WEATHER_LIVE_NODE2?select=*&order=id.desc&limit=60";
-        $n2OtherKey = $supabaseKeyNode2 ?: ($get_v_env('SUPABASE_KEY_NODE2') ?: ($get_v_env('SUPABASE_ANON_KEY_NODE2') ?: ($get_v_env('VITE_SUPABASE_ANON_KEY_NODE2') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ')));
-        $otherHist = cacheGet('other_weather_node2_60', 15);
+        $otherLiveTbl = ($reqNode === '3') ? ($nodeConfig['tables']['other_weather_live'] ?? 'WEATHER_LIVE_NODE3') : 'WEATHER_LIVE_NODE2';
+        $n2OtherUrl = (($reqNode === '3') ? $supabaseUrl : ($supabaseUrlNode2 ?: ($get_v_env('SUPABASE_URL_NODE2') ?: ($get_v_env('VITE_SUPABASE_URL_NODE2') ?: 'https://nahabhzcaeppbteuxogg.supabase.co')))) . "/rest/v1/{$otherLiveTbl}?select=*&order=id.desc&limit=60";
+        $n2OtherKey = ($reqNode === '3') ? $supabaseKey : ($supabaseKeyNode2 ?: ($get_v_env('SUPABASE_KEY_NODE2') ?: ($get_v_env('SUPABASE_ANON_KEY_NODE2') ?: ($get_v_env('VITE_SUPABASE_ANON_KEY_NODE2') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ'))));
+        $otherCkey = ($reqNode === '3') ? 'other_weather_node3_60' : 'other_weather_node2_60';
+        $otherHist = cacheGet($otherCkey, 15);
         if ($otherHist === null) {
             $rawOther = fetchSupabase($n2OtherUrl, $n2OtherKey);
             $otherHist = [];
@@ -1088,10 +1184,11 @@ switch ($action) {
                     if ($fo) $otherHist[] = $fo;
                 }
             }
-            cacheSet('other_weather_node2_60', $otherHist);
+            cacheSet($otherCkey, $otherHist);
         }
         $latestOther = !empty($otherHist) ? $otherHist[0] : null;
-        if ($latestOther) {
+        $isOtherFresh = $latestOther && isTelemetryTimestampFresh($latestOther['timestamp'] ?? ($latestOther['created_at'] ?? null));
+        if ($isOtherFresh) {
             if (!$res['weather']) $res['weather'] = $latestOther;
             else {
                 $mergeKeys = $isFieldStation
@@ -1113,15 +1210,48 @@ switch ($action) {
                 $res['weather']['humidity'] = $res['aqi']['humidity'];
             }
         }
-        $res['other_weather'] = $latestOther;
-        $res['other_weather_history'] = $otherHist;
-        // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi fallback for Node 2 weather sensors
-        if ($reqNode === '2' && file_exists(__DIR__ . '/../config/temp_udupi_weather.php')) {
-            require_once __DIR__ . '/../config/temp_udupi_weather.php';
-            if (function_exists('smartairnet_apply_temp_udupi_to_weather')) {
-                smartairnet_apply_temp_udupi_to_weather($res['weather'], $res['other_weather'], $res['other_weather_history']);
+        if ($reqNode === '3') {
+            $n2UvUrl = ($supabaseUrlNode2 ?: ($get_v_env('SUPABASE_URL_NODE2') ?: ($get_v_env('VITE_SUPABASE_URL_NODE2') ?: 'https://nahabhzcaeppbteuxogg.supabase.co'))) . "/rest/v1/WEATHER_LIVE_NODE2?select=id,timestamp,uv_radiation,solar_radiation&order=id.desc&limit=60";
+            $n2UvKey = $supabaseKeyNode2 ?: ($get_v_env('SUPABASE_KEY_NODE2') ?: ($get_v_env('SUPABASE_ANON_KEY_NODE2') ?: ($get_v_env('VITE_SUPABASE_ANON_KEY_NODE2') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ')));
+            $n2UvHist = cacheGet('n2_uv_solar_live_60', 15);
+            if ($n2UvHist === null) {
+                $rawN2Uv = fetchSupabase($n2UvUrl, $n2UvKey);
+                $n2UvHist = [];
+                if ($rawN2Uv && is_array($rawN2Uv)) {
+                    foreach ($rawN2Uv as $urow) {
+                        $fu = formatWeatherReading($urow);
+                        if ($fu) $n2UvHist[] = $fu;
+                    }
+                }
+                cacheSet('n2_uv_solar_live_60', $n2UvHist);
+            }
+            $latestN2Uv = !empty($n2UvHist) ? $n2UvHist[0] : null;
+            $isN2UvFresh = $latestN2Uv && isTelemetryTimestampFresh($latestN2Uv['timestamp'] ?? ($latestN2Uv['created_at'] ?? null));
+            if ($isN2UvFresh) {
+                if (!$res['weather']) $res['weather'] = [];
+                $res['weather']['uv_index'] = $latestN2Uv['uv_index'] ?? null;
+                $res['weather']['solar_radiation'] = $latestN2Uv['solar_radiation'] ?? null;
+                if (!$latestOther) $latestOther = $latestN2Uv;
+                else {
+                    $latestOther['uv_index'] = $latestN2Uv['uv_index'] ?? null;
+                    $latestOther['solar_radiation'] = $latestN2Uv['solar_radiation'] ?? null;
+                }
+                $isOtherFresh = true;
+            }
+            if (!empty($n2UvHist)) {
+                foreach ($otherHist as $idx => &$oItem) {
+                    $uvSrc = $n2UvHist[$idx] ?? $latestN2Uv;
+                    if ($uvSrc) {
+                        $oItem['uv_index'] = $uvSrc['uv_index'] ?? null;
+                        $oItem['solar_radiation'] = $uvSrc['solar_radiation'] ?? null;
+                    }
+                }
+                unset($oItem);
             }
         }
+        $res['other_weather'] = $isOtherFresh ? $latestOther : null;
+        $res['other_weather_history'] = $otherHist;
+        syncNodeVisibilityLive($reqNode, $supabaseUrl, $supabaseKey, $TABLE_VISIBILITY_LIVE, $res);
         if ($isFieldStation && !empty($otherHist)) {
             foreach ($otherHist as $owItem) {
                 if (isset($owItem['rain_gauge']) && (float)$owItem['rain_gauge'] > 0) {
@@ -1289,9 +1419,11 @@ switch ($action) {
         $res['last_rain_at'] = $last_rain_epoch > 0 ? date('c', $last_rain_epoch) : null;
         $res['is_rain_active_1h'] = $last_rain_epoch > 0 && (time() - $last_rain_epoch) <= 3600;
 
-        $n2OtherUrl = ($supabaseUrlNode2 ?: ($get_v_env('SUPABASE_URL_NODE2') ?: ($get_v_env('VITE_SUPABASE_URL_NODE2') ?: 'https://nahabhzcaeppbteuxogg.supabase.co'))) . "/rest/v1/WEATHER_LIVE_NODE2?select=*&order=id.desc&limit=60";
-        $n2OtherKey = $supabaseKeyNode2 ?: ($get_v_env('SUPABASE_KEY_NODE2') ?: ($get_v_env('SUPABASE_ANON_KEY_NODE2') ?: ($get_v_env('VITE_SUPABASE_ANON_KEY_NODE2') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ')));
-        $otherHist = cacheGet('other_weather_node2_60', 15);
+        $otherLiveTbl = ($reqNode === '3') ? ($nodeConfig['tables']['other_weather_live'] ?? 'WEATHER_LIVE_NODE3') : 'WEATHER_LIVE_NODE2';
+        $n2OtherUrl = (($reqNode === '3') ? $supabaseUrl : ($supabaseUrlNode2 ?: ($get_v_env('SUPABASE_URL_NODE2') ?: ($get_v_env('VITE_SUPABASE_URL_NODE2') ?: 'https://nahabhzcaeppbteuxogg.supabase.co')))) . "/rest/v1/{$otherLiveTbl}?select=*&order=id.desc&limit=60";
+        $n2OtherKey = ($reqNode === '3') ? $supabaseKey : ($supabaseKeyNode2 ?: ($get_v_env('SUPABASE_KEY_NODE2') ?: ($get_v_env('SUPABASE_ANON_KEY_NODE2') ?: ($get_v_env('VITE_SUPABASE_ANON_KEY_NODE2') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ'))));
+        $otherCkey = ($reqNode === '3') ? 'other_weather_node3_60' : 'other_weather_node2_60';
+        $otherHist = cacheGet($otherCkey, 15);
         if ($otherHist === null) {
             $rawOther = fetchSupabase($n2OtherUrl, $n2OtherKey);
             $otherHist = [];
@@ -1301,10 +1433,11 @@ switch ($action) {
                     if ($fo) $otherHist[] = $fo;
                 }
             }
-            cacheSet('other_weather_node2_60', $otherHist);
+            cacheSet($otherCkey, $otherHist);
         }
         $latestOther = !empty($otherHist) ? $otherHist[0] : null;
-        if ($latestOther) {
+        $isOtherFresh = $latestOther && isTelemetryTimestampFresh($latestOther['timestamp'] ?? ($latestOther['created_at'] ?? null));
+        if ($isOtherFresh) {
             if (!$res['weather']) $res['weather'] = $latestOther;
             else {
                 $mergeKeys = $isFieldStation
@@ -1326,15 +1459,48 @@ switch ($action) {
                 $res['weather']['humidity'] = $res['aqi']['humidity'];
             }
         }
-        $res['other_weather'] = $latestOther;
-        $res['other_weather_history'] = $otherHist;
-        // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi fallback for Node 2 weather sensors
-        if ($reqNode === '2' && file_exists(__DIR__ . '/../config/temp_udupi_weather.php')) {
-            require_once __DIR__ . '/../config/temp_udupi_weather.php';
-            if (function_exists('smartairnet_apply_temp_udupi_to_weather')) {
-                smartairnet_apply_temp_udupi_to_weather($res['weather'], $res['other_weather'], $res['other_weather_history']);
+        if ($reqNode === '3') {
+            $n2UvUrl = ($supabaseUrlNode2 ?: ($get_v_env('SUPABASE_URL_NODE2') ?: ($get_v_env('VITE_SUPABASE_URL_NODE2') ?: 'https://nahabhzcaeppbteuxogg.supabase.co'))) . "/rest/v1/WEATHER_LIVE_NODE2?select=id,timestamp,uv_radiation,solar_radiation&order=id.desc&limit=60";
+            $n2UvKey = $supabaseKeyNode2 ?: ($get_v_env('SUPABASE_KEY_NODE2') ?: ($get_v_env('SUPABASE_ANON_KEY_NODE2') ?: ($get_v_env('VITE_SUPABASE_ANON_KEY_NODE2') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ')));
+            $n2UvHist = cacheGet('n2_uv_solar_live_60', 15);
+            if ($n2UvHist === null) {
+                $rawN2Uv = fetchSupabase($n2UvUrl, $n2UvKey);
+                $n2UvHist = [];
+                if ($rawN2Uv && is_array($rawN2Uv)) {
+                    foreach ($rawN2Uv as $urow) {
+                        $fu = formatWeatherReading($urow);
+                        if ($fu) $n2UvHist[] = $fu;
+                    }
+                }
+                cacheSet('n2_uv_solar_live_60', $n2UvHist);
+            }
+            $latestN2Uv = !empty($n2UvHist) ? $n2UvHist[0] : null;
+            $isN2UvFresh = $latestN2Uv && isTelemetryTimestampFresh($latestN2Uv['timestamp'] ?? ($latestN2Uv['created_at'] ?? null));
+            if ($isN2UvFresh) {
+                if (!$res['weather']) $res['weather'] = [];
+                $res['weather']['uv_index'] = $latestN2Uv['uv_index'] ?? null;
+                $res['weather']['solar_radiation'] = $latestN2Uv['solar_radiation'] ?? null;
+                if (!$latestOther) $latestOther = $latestN2Uv;
+                else {
+                    $latestOther['uv_index'] = $latestN2Uv['uv_index'] ?? null;
+                    $latestOther['solar_radiation'] = $latestN2Uv['solar_radiation'] ?? null;
+                }
+                $isOtherFresh = true;
+            }
+            if (!empty($n2UvHist)) {
+                foreach ($otherHist as $idx => &$oItem) {
+                    $uvSrc = $n2UvHist[$idx] ?? $latestN2Uv;
+                    if ($uvSrc) {
+                        $oItem['uv_index'] = $uvSrc['uv_index'] ?? null;
+                        $oItem['solar_radiation'] = $uvSrc['solar_radiation'] ?? null;
+                    }
+                }
+                unset($oItem);
             }
         }
+        $res['other_weather'] = $isOtherFresh ? $latestOther : null;
+        $res['other_weather_history'] = $otherHist;
+        syncNodeVisibilityLive($reqNode, $supabaseUrl, $supabaseKey, $TABLE_VISIBILITY_LIVE, $res);
         if ($isFieldStation && !empty($otherHist)) {
             foreach ($otherHist as $owItem) {
                 if (isset($owItem['rain_gauge']) && (float)$owItem['rain_gauge'] > 0) {
@@ -1374,7 +1540,7 @@ switch ($action) {
         if (!$date) $date = $today_ist;
         $is_today = (!$date || ($date === $today_ist && $days === 1));
         $filter = '';
-        $tsCol = $isFieldStation ? 'timestamp' : 'timestamp_hour';
+        $tsCol = ($reqNode === '3') ? 'hour_bucket' : ($isFieldStation ? 'timestamp' : 'timestamp_hour');
 
         if ($days > 1) {
             $start_date = date('Y-m-d', strtotime($date . ' -' . $days . ' days'));
@@ -1407,31 +1573,92 @@ switch ($action) {
 
         // Fire requests in parallel
         $raw = fetchParallel($urls, $supabaseKey);
-        $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_NODE2?select=*&order=timestamp.desc&limit={$lim}{$n2Filter}", $n2HistKey);
-        if (empty($rawOther)) {
-            $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=timestamp.desc&limit={$liveLimN2}{$n2Filter}", $n2HistKey);
+        if ($reqNode === '3') {
+            $n3FilterLive = str_replace('hour_bucket', 'created_at', $filter);
+            $n3OtherHistTbl = $nodeConfig['tables']['other_weather_historical'] ?? 'WEATHER_NODE3';
+            $n3OtherLiveTbl = $nodeConfig['tables']['other_weather_live'] ?? 'WEATHER_LIVE_NODE3';
+            $rawOther = fetchSupabase("{$supabaseUrl}/rest/v1/{$n3OtherHistTbl}?select=*&order=hour_bucket.desc&limit={$lim}{$filter}", $supabaseKey);
+            if (empty($rawOther)) {
+                $rawOther = fetchSupabase("{$supabaseUrl}/rest/v1/{$n3OtherLiveTbl}?select=*&order=created_at.desc&limit={$liveLimN2}{$n3FilterLive}", $supabaseKey);
+            }
+            if (empty($raw['aqi'])) {
+                $raw['aqi'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_AQI_LIVE}?order=created_at.desc&limit={$liveLimN2}{$n3FilterLive}", $supabaseKey);
+            }
+            if (empty($raw['weather'])) {
+                $raw['weather'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?order=created_at.desc&limit={$liveLimN2}{$n3FilterLive}", $supabaseKey);
+            }
+        } else {
+            $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_NODE2?select=*&order=timestamp.desc&limit={$lim}{$n2Filter}", $n2HistKey);
+            if (empty($rawOther)) {
+                $rawOther = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_LIVE_NODE2?select=*&order=timestamp.desc&limit={$liveLimN2}{$n2Filter}", $n2HistKey);
+            }
+
+            if ($isFieldStation && empty($raw['aqi'])) {
+                $raw['aqi'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_AQI_LIVE}?order={$tsCol}.desc&limit={$liveLimN2}{$filter}", $supabaseKey);
+            }
+            if ($isFieldStation && empty($raw['weather'])) {
+                $raw['weather'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?order={$tsCol}.desc&limit={$liveLimN2}{$filter}", $supabaseKey);
+            }
         }
 
-        if ($isFieldStation && empty($raw['aqi'])) {
-            $raw['aqi'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_AQI_LIVE}?order={$tsCol}.desc&limit={$liveLimN2}{$filter}", $supabaseKey);
-        }
-        if ($isFieldStation && empty($raw['weather'])) {
-            $raw['weather'] = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_WEATHER_LIVE}?order={$tsCol}.desc&limit={$liveLimN2}{$filter}", $supabaseKey);
-        }
-
-        $res = ['status' => 'success', 'node' => $reqNode, 'aqi' => [], 'weather' => [], 'other_weather' => []];
+        $res = ['status' => 'success', 'node' => $reqNode, 'aqi' => [], 'weather' => [], 'other_weather' => [], 'visibility' => []];
         if (!empty($raw['aqi']))     { foreach ($raw['aqi']     as $row) { $f = formatRawReading($row);    if ($f) $res['aqi'][]     = $f; } }
         if (!empty($raw['weather'])) { foreach ($raw['weather'] as $row) { $w = formatWeatherReading($row); if ($w) $res['weather'][] = $w; } }
         if (!empty($rawOther) && is_array($rawOther)) {
             foreach ($rawOther as $row) { $ow = formatWeatherReading($row); if ($ow) $res['other_weather'][] = $ow; }
         }
-        // [TEMP_UDUPI_WEATHER] Temporary Open-Meteo Udupi hourly fallback for Node 2 historical weather
-        if ($reqNode === '2' && file_exists(__DIR__ . '/../config/temp_udupi_weather.php')) {
-            require_once __DIR__ . '/../config/temp_udupi_weather.php';
-            if (function_exists('smartairnet_fetch_temp_udupi_weather')) {
-                $omHist = smartairnet_fetch_temp_udupi_weather();
-                if ($omHist && !empty($omHist['hourly'])) {
-                    $res['other_weather'] = $omHist['hourly'];
+        if ($TABLE_VISIBILITY_HIST) {
+            $rawVisHist = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_VISIBILITY_HIST}?select=*&order={$tsCol}.desc&limit={$lim}{$filter}", $supabaseKey);
+            if (empty($rawVisHist) && $TABLE_VISIBILITY_LIVE) {
+                $vLiveCol = ($reqNode === '2') ? 'timestamp' : 'created_at';
+                $vLiveFilter = str_replace([$tsCol, 'timestamp_hour', 'hour_bucket'], $vLiveCol, $filter);
+                $rawVisHist = fetchSupabase("{$supabaseUrl}/rest/v1/{$TABLE_VISIBILITY_LIVE}?select=*&order={$vLiveCol}.desc&limit={$liveLimN2}{$vLiveFilter}", $supabaseKey);
+            }
+            if (!empty($rawVisHist) && is_array($rawVisHist)) {
+                foreach ($rawVisHist as $vr) {
+                    $vTs = $vr['timestamp_hour'] ?? ($vr['hour_bucket'] ?? ($vr['created_at'] ?? ($vr['timestamp'] ?? null)));
+                    $vr['timestamp'] = parseToIstIso($vTs);
+                    $res['visibility'][] = $vr;
+                }
+            }
+        }
+        if ($reqNode === '3') {
+            $rawN2UvHist = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_NODE2?select=timestamp,uv_radiation,solar_radiation&order=timestamp.desc&limit={$lim}{$n2Filter}", $n2HistKey);
+            if (empty($rawN2UvHist)) {
+                $rawN2UvHist = fetchSupabase("{$n2HistUrlBase}/rest/v1/WEATHER_LIVE_NODE2?select=timestamp,uv_radiation,solar_radiation&order=timestamp.desc&limit={$liveLimN2}{$n2Filter}", $n2HistKey);
+            }
+            if (!empty($rawN2UvHist) && is_array($rawN2UvHist)) {
+                $n2UvMap = [];
+                foreach ($rawN2UvHist as $uRow) {
+                    $fu = formatWeatherReading($uRow);
+                    if ($fu && !empty($fu['timestamp'])) {
+                        $hrKey = substr($fu['timestamp'], 0, 13);
+                        if (!isset($n2UvMap[$hrKey])) $n2UvMap[$hrKey] = $fu;
+                    }
+                }
+                foreach ($res['other_weather'] as &$owItem) {
+                    $hrKey = !empty($owItem['timestamp']) ? substr($owItem['timestamp'], 0, 13) : '';
+                    if ($hrKey && isset($n2UvMap[$hrKey])) {
+                        $owItem['uv_index'] = $n2UvMap[$hrKey]['uv_index'] ?? null;
+                        $owItem['solar_radiation'] = $n2UvMap[$hrKey]['solar_radiation'] ?? null;
+                    } else {
+                        $owItem['uv_index'] = null;
+                        $owItem['solar_radiation'] = null;
+                    }
+                }
+                unset($owItem);
+                foreach ($n2UvMap as $hrKey => $uFu) {
+                    $found = false;
+                    foreach ($res['other_weather'] as $ex) {
+                        if (!empty($ex['timestamp']) && substr($ex['timestamp'], 0, 13) === $hrKey) { $found = true; break; }
+                    }
+                    if (!$found) {
+                        $res['other_weather'][] = [
+                            'timestamp' => $uFu['timestamp'],
+                            'uv_index' => $uFu['uv_index'] ?? null,
+                            'solar_radiation' => $uFu['solar_radiation'] ?? null,
+                        ];
+                    }
                 }
             }
         }

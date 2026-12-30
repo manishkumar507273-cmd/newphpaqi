@@ -847,10 +847,10 @@ $active_layout_bg = ($is_weather_tab_active || $is_soil_tab_active)
             <!-- Option: Node 3 -->
             <button type="button" onclick="window.switchActiveNode('3', event)" style="display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border-radius: 10px; border: none; background: <?= $selected_node === '3' ? '#f0fdf4' : 'transparent' ?>; cursor: pointer; text-align: left; transition: background 0.15s; margin-top: 2px;" onmouseover="if('<?= $selected_node ?>' !== '3') this.style.background='#f8fafc';" onmouseout="if('<?= $selected_node ?>' !== '3') this.style.background='transparent';">
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="width: 8px; height: 8px; border-radius: 50%; background-color: #94a3b8; display: inline-block; flex-shrink: 0;"></span>
+                <span style="width: 8px; height: 8px; border-radius: 50%; background-color: #10b981; display: inline-block; flex-shrink: 0;" class="<?= ($selected_node === '3' && $is_telemetry_live) ? 'live-dot-pulse' : '' ?>"></span>
                 <div style="display: flex; flex-direction: column;">
                   <span style="font-size: 12px; font-weight: 700; color: #0f172a;">Station 3 - Field Station</span>
-                  <span style="font-size: 10px; color: #64748b; font-weight: 600;">Awaiting Data</span>
+                  <span style="font-size: 10px; color: #16a34a; font-weight: 600;">Active</span>
                 </div>
               </div>
               <?php if ($selected_node === '3'): ?>
@@ -937,10 +937,10 @@ $active_layout_bg = ($is_weather_tab_active || $is_soil_tab_active)
             <!-- Option: Node 3 -->
             <button type="button" onclick="window.switchActiveNode('3', event)" style="display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border-radius: 10px; border: none; background: <?= $selected_node === '3' ? '#f0fdf4' : 'transparent' ?>; cursor: pointer; text-align: left; transition: background 0.15s; margin-top: 2px;" onmouseover="if('<?= $selected_node ?>' !== '3') this.style.background='#f8fafc';" onmouseout="if('<?= $selected_node ?>' !== '3') this.style.background='transparent';">
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="width: 8px; height: 8px; border-radius: 50%; background-color: #94a3b8; display: inline-block; flex-shrink: 0;"></span>
+                <span style="width: 8px; height: 8px; border-radius: 50%; background-color: #10b981; display: inline-block; flex-shrink: 0;" class="<?= ($selected_node === '3' && $is_telemetry_live) ? 'live-dot-pulse' : '' ?>"></span>
                 <div style="display: flex; flex-direction: column;">
                   <span style="font-size: 12px; font-weight: 700; color: #0f172a;">Station 3 - Field Station</span>
-                  <span style="font-size: 10px; color: #64748b; font-weight: 600;">Awaiting Data</span>
+                  <span style="font-size: 10px; color: #16a34a; font-weight: 600;">Active</span>
                 </div>
               </div>
               <?php if ($selected_node === '3'): ?>

@@ -277,7 +277,10 @@ $init_scale_pct = '0%';
 $init_pm25 = '--';
 $init_pm10 = '--';
 
-if (!empty($init_bulk['aqi'])) {
+$ssrAqiTs = $init_bulk['aqi']['timestamp'] ?? ($init_bulk['aqi']['created_at'] ?? null);
+$ssrAqiEp = $ssrAqiTs ? strtotime($ssrAqiTs) : 0;
+$ssrIsAqiLive = ($ssrAqiEp > 0 && (time() - $ssrAqiEp) <= 300 && (time() - $ssrAqiEp) >= -600);
+if ($ssrIsAqiLive && !empty($init_bulk['aqi'])) {
     $aqi_d = $init_bulk['aqi'];
     $init_aqi_val = $aqi_d['cpcb_aqi'] ?? ($aqi_d['aqi_info']['value'] ?? '--');
     if (is_numeric($init_aqi_val)) {
@@ -350,7 +353,10 @@ if (!empty($init_bulk['aqi'])) {
 }
 
 // Weather pre-calculated fields (Node 2 ambient Temp & Humidity come from AQI_LIVE_NODE2)
-$w_d = !empty($init_bulk['weather']) ? $init_bulk['weather'] : [];
+$ssrWTs = $init_bulk['weather']['timestamp'] ?? ($init_bulk['weather']['created_at'] ?? null);
+$ssrWEp = $ssrWTs ? strtotime($ssrWTs) : 0;
+$ssrIsWLive = ($ssrWEp > 0 && (time() - $ssrWEp) <= 300 && (time() - $ssrWEp) >= -600);
+$w_d = ($ssrIsWLive && !empty($init_bulk['weather'])) ? $init_bulk['weather'] : [];
 $amb_temp_raw = (isset($aqi_d['temperature']) && is_numeric($aqi_d['temperature'])) ? $aqi_d['temperature'] : ($w_d['temperature'] ?? null);
 $amb_hum_raw = (isset($aqi_d['humidity']) && is_numeric($aqi_d['humidity'])) ? $aqi_d['humidity'] : ($w_d['humidity'] ?? null);
 $init_weather_temp = ($amb_temp_raw !== null && is_numeric($amb_temp_raw)) ? number_format((float)$amb_temp_raw, 1) : '--';
@@ -603,8 +609,11 @@ if (isset($vis_w_src['humidity']) && is_numeric($vis_w_src['humidity'])) {
 }
 $vis_hum   = $vis_aqi_src['humidity'] ?? $vis_w_hum;
 $vis_press = $vis_w_src['pressure'] ?? ($vis_w_src['barometric_pressure'] ?? ($vis_other_src['pressure'] ?? ($vis_other_src['barometric_pressure'] ?? null)));
+$vis_temp  = $vis_w_src['temperature'] ?? ($vis_aqi_src['temperature'] ?? null);
+$vis_rain  = $vis_w_src['rain_gauge'] ?? ($vis_aqi_src['rain_gauge'] ?? null);
+$vis_wind  = $vis_w_src['wind_speed'] ?? ($vis_aqi_src['wind_speed'] ?? null);
 $init_vis_km = function_exists('smartairnet_calc_visibility_km')
-    ? smartairnet_calc_visibility_km($vis_pm25, $vis_pm10, $vis_hum, $vis_no2, $vis_press)
+    ? smartairnet_calc_visibility_km($vis_pm25, $vis_pm10, $vis_hum, $vis_no2, $vis_press, $vis_temp, $vis_rain, $vis_wind)
     : null;
 $init_vis_meta = function_exists('smartairnet_visibility_status')
     ? smartairnet_visibility_status($init_vis_km)
@@ -2674,7 +2683,7 @@ body.soil-backdrop-active header {
                   <span id="status-dot-halo" style="display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; background-color: <?= ($init_is_aqi_offline) ? 'rgba(148, 163, 184, 0.20)' : $init_aqi_accent . '33' ?>; color: <?= ($init_is_aqi_offline) ? '#94a3b8' : $init_aqi_accent ?>; transition: background-color 0.5s ease, color 0.5s ease;">
                     <span id="status-dot" style="width: 6.5px; height: 6.5px; border-radius: 50%; background-color: <?= ($init_is_aqi_offline) ? '#94a3b8' : $init_aqi_accent ?>; color: <?= ($init_is_aqi_offline) ? '#94a3b8' : $init_aqi_accent ?>; display: inline-block; transition: background-color 0.5s ease, color 0.5s ease;"></span>
                   </span>
-                  <span id="hero-stream-text" style="font-size: 13px; font-weight: 700; color: #334155; font-family: var(--font-sans); letter-spacing: -0.01em;"><?= ($init_is_aqi_offline ? 'Cached AQI' : 'Live AQI') ?></span>
+                  <span id="hero-stream-text" style="font-size: 13px; font-weight: 700; color: #334155; font-family: var(--font-sans); letter-spacing: -0.01em;"><?= ($init_is_aqi_offline ? 'AQI Offline' : 'Live AQI') ?></span>
                 </div>
                 <span id="hero-live-time-chip" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; font-family: var(--font-mono); color: #475569; background: rgba(255, 255, 255, 0.85); border: 1px solid rgba(226, 232, 240, 0.9); padding: 1.5px 7px; border-radius: 6px; box-shadow: 0 1px 2px rgba(15,23,42,0.03);">
                   <i data-lucide="clock" id="hero-clock-icon" style="width: 11px; height: 11px; color: <?= $init_aqi_accent ?>;"></i>
@@ -5169,8 +5178,16 @@ async function refreshDashboard(forceNetwork = false) {
             }, 60);
         }
         
+        const isStreamLive = (obj) => {
+            const ts = obj ? (obj.timestamp || obj.created_at) : null;
+            if (!ts) return false;
+            const ms = Date.parse(ts);
+            return !isNaN(ms) && (Date.now() - ms) <= 300000 && (Date.now() - ms) >= -600000;
+        };
         const aqiData = bulkData.aqi;
         const weatherData = bulkData.weather;
+        const liveAqiData = isStreamLive(aqiData) ? aqiData : null;
+        const liveWeatherData = isStreamLive(weatherData) ? weatherData : null;
         const weatherHistory = bulkData.weather_history;
         const historyData = bulkData.aqi_history || bulkData.history;
         let currentAQITheme = null;
@@ -5280,8 +5297,8 @@ async function refreshDashboard(forceNetwork = false) {
         }
 
         // AQI POPULATION
-        if (aqiData) {
-            const d = aqiData;
+        if (liveAqiData) {
+            const d = liveAqiData;
             const aqiValue = d.cpcb_aqi != null ? Math.round(d.cpcb_aqi) : (d.aqi_info && d.aqi_info.value ? Math.round(d.aqi_info.value) : '--');
             const theme = getAQITheme(aqiValue);
             currentAQITheme = theme;
@@ -5376,6 +5393,13 @@ async function refreshDashboard(forceNetwork = false) {
             updateCardBorderAccent('card-box-co', 'co', d.co);
             updateCardBorderAccent('card-box-no2', 'no2', d.no2);
             updateCardBorderAccent('card-box-o3', 'o3', d.o3);
+        } else {
+            ['hero-aqi-val', 'hero-pm25', 'hero-pm10', 'card-pm25', 'card-pm10', 'card-co', 'card-no2', 'card-o3'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = '--';
+            });
+            const labelEl = document.getElementById('hero-aqi-label');
+            if (labelEl) labelEl.innerText = 'Offline';
         }
         
         // WEATHER DATA POPULATION
@@ -5385,8 +5409,8 @@ async function refreshDashboard(forceNetwork = false) {
         let wRainFormatted = '-- mm';
         let wWindFormatted = '-- km/h';
 
-        if (weatherData) {
-            const w = weatherData;
+        if (liveWeatherData) {
+            const w = liveWeatherData;
             window.__liveRainGauge = (w.rain_gauge != null) ? Number(w.rain_gauge) : 0;
             wTempFormatted = formatWeatherOneDecimal(w.temperature);
             wHumFormatted = formatWeatherOneDecimal(w.humidity, '%');
@@ -6112,7 +6136,7 @@ async function refreshDashboard(forceNetwork = false) {
                 heroDotHalo.style.backgroundColor = 'rgba(148, 163, 184, 0.20)';
                 heroDotHalo.style.color = '#94a3b8';
             }
-            if (heroStreamText) heroStreamText.innerText = 'Cached AQI';
+            if (heroStreamText) heroStreamText.innerText = 'AQI Offline';
         } else {
             if (statusDotContainer) {
                 statusDotContainer.classList.remove('status-dot-offline');

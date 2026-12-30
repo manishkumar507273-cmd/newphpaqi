@@ -34,9 +34,11 @@ return [
     'tables'      => [
         'aqi_live'           => getenv('TABLE_AQI_LIVE_NODE4') ?: ($_ENV['TABLE_AQI_LIVE_NODE4'] ?? 'AQI_LIVE_NODE4'),
         'aqi_historical'     => getenv('TABLE_AQI_HISTORICAL_NODE4') ?: ($_ENV['TABLE_AQI_HISTORICAL_NODE4'] ?? 'AQI_NODE4'),
-        'weather_live'       => getenv('TABLE_WEATHER_LIVE_NODE4') ?: ($_ENV['TABLE_WEATHER_LIVE_NODE4'] ?? (getenv('TABLE_SOIL_LIVE_NODE4') ?: ($_ENV['TABLE_SOIL_LIVE_NODE4'] ?? 'SOIL_LIVE_NODE4'))),
-        'weather_historical' => getenv('TABLE_WEATHER_HISTORICAL_NODE4') ?: ($_ENV['TABLE_WEATHER_HISTORICAL_NODE4'] ?? (getenv('TABLE_SOIL_HISTORICAL_NODE4') ?: ($_ENV['TABLE_SOIL_HISTORICAL_NODE4'] ?? 'SOIL_NODE4'))),
-        'forecast_24h'       => getenv('TABLE_FORECAST_NODE4') ?: ($_ENV['TABLE_FORECAST_NODE4'] ?? 'aqi_forecasts_node4_24h'),
+        'weather_live'          => getenv('TABLE_WEATHER_LIVE_NODE4') ?: ($_ENV['TABLE_WEATHER_LIVE_NODE4'] ?? (getenv('TABLE_SOIL_LIVE_NODE4') ?: ($_ENV['TABLE_SOIL_LIVE_NODE4'] ?? 'SOIL_LIVE_NODE4'))),
+        'weather_historical'    => getenv('TABLE_WEATHER_HISTORICAL_NODE4') ?: ($_ENV['TABLE_WEATHER_HISTORICAL_NODE4'] ?? (getenv('TABLE_SOIL_HISTORICAL_NODE4') ?: ($_ENV['TABLE_SOIL_HISTORICAL_NODE4'] ?? 'SOIL_NODE4'))),
+        'visibility_live'       => getenv('TABLE_VISIBILITY_LIVE_NODE4') ?: ($_ENV['TABLE_VISIBILITY_LIVE_NODE4'] ?? 'VISIBILITY_LIVE_NODE4'),
+        'visibility_historical' => getenv('TABLE_VISIBILITY_HISTORICAL_NODE4') ?: ($_ENV['TABLE_VISIBILITY_HISTORICAL_NODE4'] ?? 'VISIBILITY_NODE4'),
+        'forecast_24h'          => getenv('TABLE_FORECAST_NODE4') ?: ($_ENV['TABLE_FORECAST_NODE4'] ?? 'aqi_forecasts_node4_24h'),
     ],
 
     'sensors'     => [

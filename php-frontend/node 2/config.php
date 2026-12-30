@@ -32,11 +32,13 @@ return [
     ],
 
     'tables'      => [
-        'aqi_live'           => 'AQI_LIVE_NODE2',
-        'aqi_historical'     => 'AQI_NODE2',
-        'weather_live'       => 'SOIL_LIVE_NODE2',
-        'weather_historical' => 'SOIL_NODE2',
-        'forecast_24h'       => 'aqi_forecasts_node2_24h',
+        'aqi_live'              => 'AQI_LIVE_NODE2',
+        'aqi_historical'        => 'AQI_NODE2',
+        'weather_live'          => 'SOIL_LIVE_NODE2',
+        'weather_historical'    => 'SOIL_NODE2',
+        'visibility_live'       => getenv('TABLE_VISIBILITY_LIVE_NODE2') ?: ($_ENV['TABLE_VISIBILITY_LIVE_NODE2'] ?? 'VISIBILITY_LIVE_NODE2'),
+        'visibility_historical' => getenv('TABLE_VISIBILITY_HISTORICAL_NODE2') ?: ($_ENV['TABLE_VISIBILITY_HISTORICAL_NODE2'] ?? 'VISIBILITY_NODE2'),
+        'forecast_24h'          => 'aqi_forecasts_node2_24h',
     ],
 
     'sensors'     => [

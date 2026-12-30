@@ -56,7 +56,10 @@ $init_aqi_label = $is_node_2 ? 'Standby' : 'Poor';
 $init_aqi_dom = $is_node_2 ? '--' : 'PM2.5';
 $init_aqi_bar_width = $is_node_2 ? '0%' : '30%';
 
-if (!empty($init_bulk['aqi'])) {
+$ovAqiTs = $init_bulk['aqi']['timestamp'] ?? ($init_bulk['aqi']['created_at'] ?? null);
+$ovAqiEp = $ovAqiTs ? strtotime($ovAqiTs) : 0;
+$ovAqiLive = ($ovAqiEp > 0 && (time() - $ovAqiEp) <= 300 && (time() - $ovAqiEp) >= -600);
+if ($ovAqiLive && !empty($init_bulk['aqi'])) {
     $aqi_data = $init_bulk['aqi'];
     if (isset($aqi_data[0]) && is_array($aqi_data[0])) $aqi_data = $aqi_data[0];
     $calc_v = isset($aqi_data['cpcb_aqi']) ? (int)round($aqi_data['cpcb_aqi']) : (isset($aqi_data['aqi_info']['value']) ? (int)round($aqi_data['aqi_info']['value']) : null);
@@ -104,7 +107,10 @@ if (!function_exists('adjustTemperatureOverview')) {
     }
 }
 
-if (!empty($init_bulk['weather'])) {
+$ovWTs = $init_bulk['weather']['timestamp'] ?? ($init_bulk['weather']['created_at'] ?? null);
+$ovWEp = $ovWTs ? strtotime($ovWTs) : 0;
+$ovWLive = ($ovWEp > 0 && (time() - $ovWEp) <= 300 && (time() - $ovWEp) >= -600);
+if ($ovWLive && !empty($init_bulk['weather'])) {
     $w = $init_bulk['weather'];
     if (isset($w['temperature']) && $w['temperature'] !== null) {
         $raw_t = (float)$w['temperature'];
@@ -1278,7 +1284,7 @@ async function refreshData(isSilent = false, forceNetwork = false) {
 
         if (latestDate && !isNaN(latestDate.getTime())) {
             diffMins = Math.floor((Date.now() - latestDate.getTime()) / 60000);
-            isLive = !isNaN(diffMins) && diffMins >= -10 && diffMins <= 90;
+            isLive = !isNaN(diffMins) && diffMins >= -10 && diffMins <= 5;
             timeFormatted = latestDate.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
             shortTime = timeFormatted;
         }
@@ -1302,14 +1308,27 @@ async function refreshData(isSilent = false, forceNetwork = false) {
         }
 
         if (ovBadge) {
-            ovBadge.style.backgroundColor = '#ecfdf5';
-            ovBadge.style.borderColor = '#a7f3d0';
-            ovBadge.style.color = '#059669';
-            ovBadge.innerHTML = '<span style="width: 6px; height: 6px; border-radius: 50%; background-color: #10b981;"></span>LIVE';
+            if (isLive) {
+                ovBadge.style.backgroundColor = '#ecfdf5';
+                ovBadge.style.borderColor = '#a7f3d0';
+                ovBadge.style.color = '#059669';
+                ovBadge.innerHTML = '<span style="width: 6px; height: 6px; border-radius: 50%; background-color: #10b981;"></span>LIVE';
+            } else {
+                ovBadge.style.backgroundColor = '#fff7ed';
+                ovBadge.style.borderColor = '#fed7aa';
+                ovBadge.style.color = '#c2410c';
+                ovBadge.innerHTML = '<span style="width: 6px; height: 6px; border-radius: 50%; background-color: #f97316;"></span>OFFLINE';
+            }
         }
 
-        const aqiRes = { data: bulkData.aqi };
-        const weatherRes = { data: bulkData.weather };
+        const isOvStreamLive = (obj) => {
+            const ts = obj ? (obj.timestamp || obj.created_at) : null;
+            if (!ts) return false;
+            const ms = Date.parse(ts);
+            return !isNaN(ms) && (Date.now() - ms) <= 300000 && (Date.now() - ms) >= -600000;
+        };
+        const aqiRes = { data: isOvStreamLive(bulkData.aqi) ? bulkData.aqi : null };
+        const weatherRes = { data: isOvStreamLive(bulkData.weather) ? bulkData.weather : null };
         const liveHistoryRes = (bulkData && (bulkData.history || bulkData.aqi_history)) ? (bulkData.history || bulkData.aqi_history) : null;
         
         // AQI
@@ -1338,6 +1357,14 @@ async function refreshData(isSilent = false, forceNetwork = false) {
             
             const deskChartCur = document.getElementById('overview-chart-current');
             if (deskChartCur) deskChartCur.innerText = aqi;
+        } else {
+            document.getElementById('aqi-val').innerText = '--';
+            document.getElementById('aqi-val').style.color = '#94a3b8';
+            document.getElementById('aqi-badge-text').innerText = 'Offline';
+            document.getElementById('aqi-dom').innerText = '--';
+            document.getElementById('aqi-bar').style.width = '0%';
+            const deskChartCur = document.getElementById('overview-chart-current');
+            if (deskChartCur) deskChartCur.innerText = '--';
         }
 
         // Weather
@@ -1406,12 +1433,31 @@ async function refreshData(isSilent = false, forceNetwork = false) {
             }
             applyRainVisualState(isRaining);
 
+        } else {
+            rawTemp = null;
+            rawWind = null;
+            rawLiveRain = null;
+            updateTempDisplay();
+            updateWindDisplay();
+            updateRainDisplay();
+            document.getElementById('hum-val').innerText = '--';
+            document.getElementById('hum-bar').style.width = '0%';
+            for (let i = 1; i <= 4; i++) {
+                const eqEl = document.getElementById('eq-' + i);
+                if (eqEl) eqEl.style.backgroundColor = '#e2e8f0';
+            }
         }
 
-        // Live History Chart
-        if (liveHistoryRes && liveHistoryRes.length > 0) {
+        const isPointWithin60m = (row) => {
+            const ms = Date.parse((row && (row.timestamp || row.created_at)) || '');
+            return !isNaN(ms) && (Date.now() - ms) <= 3600000 && (Date.now() - ms) >= -600000;
+        };
+
+        // Live History Chart (only show points within the last 60 minutes / 60 points)
+        const recentAqiHistory = (liveHistoryRes || []).filter(isPointWithin60m);
+        if (recentAqiHistory.length > 0) {
             // Sort ascending by time
-            const history = liveHistoryRes.slice().reverse();
+            const history = recentAqiHistory.slice().reverse();
             
             let minAqi = 9999, maxAqi = -1;
             let minTime = '', maxTime = '';
@@ -1442,14 +1488,14 @@ async function refreshData(isSilent = false, forceNetwork = false) {
                 ? dt.toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute:'2-digit' }).toLowerCase()
                 : 'now';
             renderGenericChart('overview-aqi-chart', [timeStr], [curAqi], 'AQI', '#00bfa5');
+        } else {
+            renderGenericChart('overview-aqi-chart', [], [], 'AQI', '#00bfa5');
         }
 
-        // Weather History Charts
-        const weatherHistoryRes = bulkData.weather_history;
-        if (weatherHistoryRes && weatherHistoryRes.length > 0) {
-            cachedWeatherHistory = weatherHistoryRes;
-            renderWeatherHistoryCharts(weatherHistoryRes);
-        }
+        // Weather History Charts (only show points within the last 60 minutes / 60 points)
+        const weatherHistoryRes = (bulkData.weather_history || []).filter(isPointWithin60m);
+        cachedWeatherHistory = weatherHistoryRes;
+        renderWeatherHistoryCharts(weatherHistoryRes);
 
         setupCarouselScrollListener();
         
@@ -1470,8 +1516,7 @@ async function refreshData(isSilent = false, forceNetwork = false) {
 }
 
 function renderWeatherHistoryCharts(weatherHistoryRes) {
-    if (!weatherHistoryRes || !weatherHistoryRes.length) return;
-    const wHistory = weatherHistoryRes.slice().reverse();
+    const wHistory = (weatherHistoryRes && weatherHistoryRes.length) ? weatherHistoryRes.slice().reverse() : [];
     const wLabels = [];
     const tempData = [], humData = [], windData = [], rainData = [];
 

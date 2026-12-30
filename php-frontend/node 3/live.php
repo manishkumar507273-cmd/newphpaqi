@@ -10,7 +10,7 @@ $active_live_subtab = in_array($raw_tab, ['aqi', 'weather', 'soil']) ? $raw_tab 
 // Load Node 2 configuration if not already available
 if (!isset($node_config) || empty($node_config) || !is_array($node_config)) {
     if (function_exists('smartairnet_get_node_config')) {
-        $node_config = smartairnet_get_node_config('3');
+        $node_config = smartairnet_get_node_config('2');
     }
     if (empty($node_config) && file_exists(__DIR__ . '/config.php')) {
         $node_config = require __DIR__ . '/config.php';
@@ -20,12 +20,12 @@ if (!isset($node_config) || empty($node_config) || !is_array($node_config)) {
 // Load Node 2 cached live telemetry for 0ms instant first-paint on both desktop and mobile
 $CACHE_DIR = sys_get_temp_dir() . '/smartairnet_cache';
 $cache_candidates = [
-    $CACHE_DIR . '/' . md5('live_bulk_node_3_60') . '.json',
-    $CACHE_DIR . '/' . md5('live_bulk_node_3_50') . '.json',
-    $CACHE_DIR . '/' . md5('overview_bulk_node_3') . '.json',
-    $CACHE_DIR . '/last_known_hero_node_3.json',
-    $CACHE_DIR . '/live_bulk_node_3_60.json',
-    $CACHE_DIR . '/overview_bulk_node_3.json',
+    $CACHE_DIR . '/' . md5('live_bulk_node_2_60') . '.json',
+    $CACHE_DIR . '/' . md5('live_bulk_node_2_50') . '.json',
+    $CACHE_DIR . '/' . md5('overview_bulk_node_2') . '.json',
+    $CACHE_DIR . '/last_known_hero_node_2.json',
+    $CACHE_DIR . '/live_bulk_node_2_60.json',
+    $CACHE_DIR . '/overview_bulk_node_2.json',
 ];
 $init_bulk = null;
 $best_epoch = 0;
@@ -51,11 +51,11 @@ foreach ($cache_candidates as $cf) {
 }
 
 // If no cached records exist at all, query Supabase directly using parallel curl_multi (skip on AJAX SPA swaps since client hydrates from cache + direct Supabase in ~80ms)
-$sb_url = !empty($node_config['supabase']['url']) ? rtrim($node_config['supabase']['url'], '/') : '';
-$sb_key = !empty($node_config['supabase']['secret_key']) ? $node_config['supabase']['secret_key'] : (!empty($node_config['supabase']['anon_key']) ? $node_config['supabase']['anon_key'] : '');
-$tbl_aqi = $node_config['tables']['aqi_live'] ?? '';
-$tbl_soil = $node_config['tables']['weather_live'] ?? ($node_config['tables']['soil_live'] ?? '');
-if (empty($is_ajax) && !empty($sb_url) && !empty($sb_key) && !empty($tbl_aqi) && ($init_bulk === null || (empty($init_bulk['aqi_history']) && empty($init_bulk['weather_history'])))) {
+if (empty($is_ajax) && ($init_bulk === null || (empty($init_bulk['aqi_history']) && empty($init_bulk['weather_history'])))) {
+    $sb_url = !empty($node_config['supabase']['url']) ? rtrim($node_config['supabase']['url'], '/') : 'https://nahabhzcaeppbteuxogg.supabase.co';
+    $sb_key = !empty($node_config['supabase']['secret_key']) ? $node_config['supabase']['secret_key'] : (!empty($node_config['supabase']['anon_key']) ? $node_config['supabase']['anon_key'] : 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ');
+    $tbl_aqi = $node_config['tables']['aqi_live'] ?? 'AQI_LIVE_NODE2';
+    $tbl_soil = $node_config['tables']['weather_live'] ?? ($node_config['tables']['soil_live'] ?? 'SOIL_LIVE_NODE2');
     
     $mh = @curl_multi_init();
     $ch_aqi = @curl_init("{$sb_url}/rest/v1/{$tbl_aqi}?order=id.desc&limit=60");
@@ -176,31 +176,30 @@ if (empty($is_ajax) && !empty($sb_url) && !empty($sb_key) && !empty($tbl_aqi) &&
         ];
         if (!is_dir($CACHE_DIR)) @mkdir($CACHE_DIR, 0755, true);
         $encoded_bulk = json_encode($init_bulk);
-        @file_put_contents($CACHE_DIR . '/' . md5('live_bulk_node_3_60') . '.json', $encoded_bulk);
-        @file_put_contents($CACHE_DIR . '/' . md5('live_bulk_node_3_50') . '.json', $encoded_bulk);
-        @file_put_contents($CACHE_DIR . '/live_bulk_node_3_60.json', $encoded_bulk);
-        @file_put_contents($CACHE_DIR . '/' . md5('overview_bulk_node_3') . '.json', $encoded_bulk);
-        @file_put_contents($CACHE_DIR . '/overview_bulk_node_3.json', $encoded_bulk);
-        @file_put_contents($CACHE_DIR . '/last_known_hero_node_3.json', $encoded_bulk);
+        @file_put_contents($CACHE_DIR . '/' . md5('live_bulk_node_2_60') . '.json', $encoded_bulk);
+        @file_put_contents($CACHE_DIR . '/' . md5('live_bulk_node_2_50') . '.json', $encoded_bulk);
+        @file_put_contents($CACHE_DIR . '/live_bulk_node_2_60.json', $encoded_bulk);
+        @file_put_contents($CACHE_DIR . '/' . md5('overview_bulk_node_2') . '.json', $encoded_bulk);
+        @file_put_contents($CACHE_DIR . '/overview_bulk_node_2.json', $encoded_bulk);
+        @file_put_contents($CACHE_DIR . '/last_known_hero_node_2.json', $encoded_bulk);
     }
 }
 
-// Ensure Node 3 SSR only fetches other_weather if configured
-if (empty($is_ajax) && !empty($sb_url) && !empty($sb_key) && is_array($init_bulk) && empty($init_bulk['other_weather_history']) && !empty($node_config['tables']['other_weather_live'])) {
-    $ow_cache = $CACHE_DIR . '/' . md5('ssr_raw_other_weather_node3_60') . '.json';
+// Ensure Node 2 SSR also has WEATHER_LIVE_NODE2 (Pressure, UV Radiation, Solar Radiation) — skip blocking curl on AJAX SPA swaps
+if (empty($is_ajax) && is_array($init_bulk) && empty($init_bulk['other_weather_history'])) {
+    $ow_cache = $CACHE_DIR . '/' . md5('ssr_raw_other_weather_node2_60') . '.json';
     $ow_rows = null;
     if (file_exists($ow_cache) && (time() - filemtime($ow_cache)) < 60) {
         $ow_rows = @json_decode(@file_get_contents($ow_cache), true);
     }
     if (!is_array($ow_rows)) {
-        $ow_table = $node_config['tables']['other_weather_live'];
-        $ch_ow = @curl_init("{$sb_url}/rest/v1/{$ow_table}?select=*&order=id.desc&limit=60");
+        $ch_ow = @curl_init('https://nahabhzcaeppbteuxogg.supabase.co/rest/v1/WEATHER_LIVE_NODE2?select=*&order=id.desc&limit=60');
         if ($ch_ow) {
             @curl_setopt_array($ch_ow, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_HTTPHEADER => [
-                    "apikey: {$sb_key}",
-                    "Authorization: Bearer {$sb_key}"
+                    'apikey: sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ',
+                    'Authorization: Bearer sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ'
                 ],
                 CURLOPT_TIMEOUT_MS => 2000,
                 CURLOPT_SSL_VERIFYPEER => false,
@@ -278,7 +277,10 @@ $init_scale_pct = '0%';
 $init_pm25 = '--';
 $init_pm10 = '--';
 
-if (!empty($init_bulk['aqi'])) {
+$ssrAqiTs = $init_bulk['aqi']['timestamp'] ?? ($init_bulk['aqi']['created_at'] ?? null);
+$ssrAqiEp = $ssrAqiTs ? strtotime($ssrAqiTs) : 0;
+$ssrIsAqiLive = ($ssrAqiEp > 0 && (time() - $ssrAqiEp) <= 300 && (time() - $ssrAqiEp) >= -600);
+if ($ssrIsAqiLive && !empty($init_bulk['aqi'])) {
     $aqi_d = $init_bulk['aqi'];
     $init_aqi_val = $aqi_d['cpcb_aqi'] ?? ($aqi_d['aqi_info']['value'] ?? '--');
     if (is_numeric($init_aqi_val)) {
@@ -351,7 +353,10 @@ if (!empty($init_bulk['aqi'])) {
 }
 
 // Weather pre-calculated fields (Node 2 ambient Temp & Humidity come from AQI_LIVE_NODE2)
-$w_d = !empty($init_bulk['weather']) ? $init_bulk['weather'] : [];
+$ssrWTs = $init_bulk['weather']['timestamp'] ?? ($init_bulk['weather']['created_at'] ?? null);
+$ssrWEp = $ssrWTs ? strtotime($ssrWTs) : 0;
+$ssrIsWLive = ($ssrWEp > 0 && (time() - $ssrWEp) <= 300 && (time() - $ssrWEp) >= -600);
+$w_d = ($ssrIsWLive && !empty($init_bulk['weather'])) ? $init_bulk['weather'] : [];
 $amb_temp_raw = (isset($aqi_d['temperature']) && is_numeric($aqi_d['temperature'])) ? $aqi_d['temperature'] : ($w_d['temperature'] ?? null);
 $amb_hum_raw = (isset($aqi_d['humidity']) && is_numeric($aqi_d['humidity'])) ? $aqi_d['humidity'] : ($w_d['humidity'] ?? null);
 $init_weather_temp = ($amb_temp_raw !== null && is_numeric($amb_temp_raw)) ? number_format((float)$amb_temp_raw, 1) : '--';
@@ -604,8 +609,11 @@ if (isset($vis_w_src['humidity']) && is_numeric($vis_w_src['humidity'])) {
 }
 $vis_hum   = $vis_aqi_src['humidity'] ?? $vis_w_hum;
 $vis_press = $vis_w_src['pressure'] ?? ($vis_w_src['barometric_pressure'] ?? ($vis_other_src['pressure'] ?? ($vis_other_src['barometric_pressure'] ?? null)));
+$vis_temp  = $vis_w_src['temperature'] ?? ($vis_aqi_src['temperature'] ?? null);
+$vis_rain  = $vis_w_src['rain_gauge'] ?? ($vis_aqi_src['rain_gauge'] ?? null);
+$vis_wind  = $vis_w_src['wind_speed'] ?? ($vis_aqi_src['wind_speed'] ?? null);
 $init_vis_km = function_exists('smartairnet_calc_visibility_km')
-    ? smartairnet_calc_visibility_km($vis_pm25, $vis_pm10, $vis_hum, $vis_no2, $vis_press)
+    ? smartairnet_calc_visibility_km($vis_pm25, $vis_pm10, $vis_hum, $vis_no2, $vis_press, $vis_temp, $vis_rain, $vis_wind)
     : null;
 $init_vis_meta = function_exists('smartairnet_visibility_status')
     ? smartairnet_visibility_status($init_vis_km)
@@ -2675,7 +2683,7 @@ body.soil-backdrop-active header {
                   <span id="status-dot-halo" style="display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; background-color: <?= ($init_is_aqi_offline) ? 'rgba(148, 163, 184, 0.20)' : $init_aqi_accent . '33' ?>; color: <?= ($init_is_aqi_offline) ? '#94a3b8' : $init_aqi_accent ?>; transition: background-color 0.5s ease, color 0.5s ease;">
                     <span id="status-dot" style="width: 6.5px; height: 6.5px; border-radius: 50%; background-color: <?= ($init_is_aqi_offline) ? '#94a3b8' : $init_aqi_accent ?>; color: <?= ($init_is_aqi_offline) ? '#94a3b8' : $init_aqi_accent ?>; display: inline-block; transition: background-color 0.5s ease, color 0.5s ease;"></span>
                   </span>
-                  <span id="hero-stream-text" style="font-size: 13px; font-weight: 700; color: #334155; font-family: var(--font-sans); letter-spacing: -0.01em;"><?= ($init_is_aqi_offline ? 'Cached AQI' : 'Live AQI') ?></span>
+                  <span id="hero-stream-text" style="font-size: 13px; font-weight: 700; color: #334155; font-family: var(--font-sans); letter-spacing: -0.01em;"><?= ($init_is_aqi_offline ? 'AQI Offline' : 'Live AQI') ?></span>
                 </div>
                 <span id="hero-live-time-chip" style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; font-family: var(--font-mono); color: #475569; background: rgba(255, 255, 255, 0.85); border: 1px solid rgba(226, 232, 240, 0.9); padding: 1.5px 7px; border-radius: 6px; box-shadow: 0 1px 2px rgba(15,23,42,0.03);">
                   <i data-lucide="clock" id="hero-clock-icon" style="width: 11px; height: 11px; color: <?= $init_aqi_accent ?>;"></i>
@@ -3620,67 +3628,6 @@ body.soil-backdrop-active header {
 
     </div>
 
-    <style>
-      #n3-weather-records-table.mode-weather th:nth-child(6),
-      #n3-weather-records-table.mode-weather th:nth-child(7),
-      #n3-weather-records-table.mode-weather td:nth-child(6),
-      #n3-weather-records-table.mode-weather td:nth-child(7) { display: none !important; }
-
-      #n3-weather-records-table.mode-other th:nth-child(2),
-      #n3-weather-records-table.mode-other th:nth-child(3),
-      #n3-weather-records-table.mode-other th:nth-child(4),
-      #n3-weather-records-table.mode-other th:nth-child(5),
-      #n3-weather-records-table.mode-other th:nth-child(8),
-      #n3-weather-records-table.mode-other th:nth-child(9),
-      #n3-weather-records-table.mode-other td:nth-child(2),
-      #n3-weather-records-table.mode-other td:nth-child(3),
-      #n3-weather-records-table.mode-other td:nth-child(4),
-      #n3-weather-records-table.mode-other td:nth-child(5),
-      #n3-weather-records-table.mode-other td:nth-child(8),
-      #n3-weather-records-table.mode-other td:nth-child(9) { display: none !important; }
-      #n3-weather-records-table.mode-other { min-width: 0 !important; width: 100% !important; }
-      @media (max-width: 640px) {
-        #n3-weather-records-table.mode-other th,
-        #n3-weather-records-table.mode-other td {
-          padding: 9px 6px !important;
-          font-size: 11px !important;
-          white-space: normal !important;
-        }
-        #n3-weather-records-table.mode-other th:first-child,
-        #n3-weather-records-table.mode-other td:first-child {
-          white-space: nowrap !important;
-        }
-      }
-    </style>
-    <script>
-    window.switchNode3WeatherTableGroup = function(mode) {
-        const tbl = document.getElementById('n3-weather-records-table');
-        const wBody = document.getElementById('weather-tbody');
-        const oBody = document.getElementById('n3-other-weather-tbody');
-        const btnW = document.getElementById('n3-wtab-weather');
-        const btnO = document.getElementById('n3-wtab-other');
-        const swipeHint = document.getElementById('n3-weather-swipe-hint');
-        const isOther = (mode === 'other');
-        if (tbl) {
-            tbl.classList.remove('mode-weather', 'mode-other');
-            tbl.classList.add(isOther ? 'mode-other' : 'mode-weather');
-        }
-        if (swipeHint) swipeHint.style.display = isOther ? 'none' : '';
-        if (wBody) wBody.style.display = isOther ? 'none' : '';
-        if (oBody) oBody.style.display = isOther ? '' : 'none';
-        if (btnW) {
-            btnW.style.background = isOther ? 'transparent' : '#00bfa5';
-            btnW.style.color = isOther ? '#e2e8f0' : '#ffffff';
-            btnW.style.boxShadow = isOther ? 'none' : '0 2px 8px rgba(0, 191, 165, 0.35)';
-        }
-        if (btnO) {
-            btnO.style.background = isOther ? '#00bfa5' : 'transparent';
-            btnO.style.color = isOther ? '#ffffff' : '#e2e8f0';
-            btnO.style.boxShadow = isOther ? '0 2px 8px rgba(0, 191, 165, 0.35)' : 'none';
-        }
-    };
-    </script>
-
     <!-- Weather Telemetry Table Section -->
     <div style="margin-top: 14px;">
       <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
@@ -3688,22 +3635,17 @@ body.soil-backdrop-active header {
           <i data-lucide="cloud-sun" style="width: 18px; height: 18px; color: #00bfa5;"></i>
           <span>Live Weather Telemetry Records</span>
         </h2>
-
-        <div id="n3-weather-table-toggle" style="display: inline-flex; align-items: center; padding: 2px; border-radius: 9999px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.22); backdrop-filter: blur(10px); gap: 2px;">
-          <button type="button" id="n3-wtab-weather" onclick="switchNode3WeatherTableGroup('weather')" style="padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; border: none; cursor: pointer; transition: all 0.18s ease; background: #00bfa5; color: #ffffff; box-shadow: 0 2px 8px rgba(0, 191, 165, 0.35);">Weather</button>
-          <button type="button" id="n3-wtab-other" onclick="switchNode3WeatherTableGroup('other')" style="padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; border: none; cursor: pointer; transition: all 0.18s ease; background: transparent; color: #e2e8f0;">UV & Solar</button>
-        </div>
       </div>
 
       <div id="live-weather-table-container" style="background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.14); overflow: hidden; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.35); transition: opacity 0.2s ease; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;">
         <!-- Mobile swipe indicator -->
-        <div id="n3-weather-swipe-hint" class="block sm:hidden px-4 py-2 bg-slate-900/60 border-b border-white/10 text-[11px] text-slate-300 font-medium flex items-center justify-between">
+        <div class="block sm:hidden px-4 py-2 bg-slate-900/60 border-b border-white/10 text-[11px] text-slate-300 font-medium flex items-center justify-between">
           <span>👈 Swipe horizontally to view all weather parameters</span>
           <span class="font-mono text-[10px] bg-slate-800 text-sky-300 border border-slate-700 px-1.5 py-0.5 rounded font-bold">WEATHER STREAM</span>
         </div>
 
         <div style="overflow-x: auto; max-height: 420px; -webkit-overflow-scrolling: touch;">
-          <table id="n3-weather-records-table" class="mode-weather" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; font-family: var(--font-sans); min-width: 740px;">
+          <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; font-family: var(--font-sans); min-width: 960px;">
             <thead style="position: sticky; top: 0; z-index: 1; background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255, 255, 255, 0.14);">
               <tr>
                 <th style="padding: 12px 14px; font-weight: 700; color: #cbd5e1; font-size: 12px; white-space: nowrap;">Timestamp (IST)</th>
@@ -3766,32 +3708,6 @@ body.soil-backdrop-active header {
                 <tr>
                   <td colspan="9" style="padding: 40px; text-align: center; color: #94a3b8;">
                     Currently in standby mode. Telemetry stream will populate when records arrive.
-                  </td>
-                </tr>
-              <?php endif; ?>
-            </tbody>
-            <tbody id="n3-other-weather-tbody" style="display: none;">
-              <?php $init_other_hist = $init_bulk['other_weather_history'] ?? []; ?>
-              <?php if (!empty($init_other_hist) && is_array($init_other_hist)): ?>
-                <?php foreach ($init_other_hist as $i => $orow):
-                  $ots = $orow['timestamp'] ?? ($orow['created_at'] ?? null);
-                  $oTimeStr = $ots ? date('h:i A', strtotime($ots)) : '--';
-                  $oUv = isset($orow['uv_index']) && is_numeric($orow['uv_index']) ? number_format((float)$orow['uv_index'], 1) : '--';
-                  $oSolar = isset($orow['solar_radiation']) && is_numeric($orow['solar_radiation']) ? number_format((float)$orow['solar_radiation'], 1) . ' W/m²' : '--';
-                  $rowBg = ($i % 2 === 0) ? 'rgba(30, 41, 59, 0.40)' : 'rgba(15, 23, 42, 0.40)';
-                ?>
-                  <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); background-color: <?= $rowBg ?>;">
-                    <td style="padding: 10px 14px; font-family: var(--font-mono); font-size: 12px; color: #ffffff; white-space: nowrap; font-weight: 600;"><?= htmlspecialchars($oTimeStr) ?></td>
-                    <td></td><td></td><td></td><td></td>
-                    <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #fb7185; white-space: nowrap;"><?= $oUv ?></td>
-                    <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f59e0b; white-space: nowrap;"><?= $oSolar ?></td>
-                    <td></td><td></td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php else: ?>
-                <tr>
-                  <td colspan="9" style="padding: 40px; text-align: center; color: #94a3b8;">
-                    No Node 2 UV / Solar telemetry found.
                   </td>
                 </tr>
               <?php endif; ?>
@@ -4111,32 +4027,6 @@ body.soil-backdrop-active header {
                 </tr>
               <?php endif; ?>
             </tbody>
-            <tbody id="n3-other-weather-tbody" style="display: none;">
-              <?php $init_other_hist = $init_bulk['other_weather_history'] ?? []; ?>
-              <?php if (!empty($init_other_hist) && is_array($init_other_hist)): ?>
-                <?php foreach ($init_other_hist as $i => $orow):
-                  $ots = $orow['timestamp'] ?? ($orow['created_at'] ?? null);
-                  $oTimeStr = $ots ? date('h:i A', strtotime($ots)) : '--';
-                  $oUv = isset($orow['uv_index']) && is_numeric($orow['uv_index']) ? number_format((float)$orow['uv_index'], 1) : '--';
-                  $oSolar = isset($orow['solar_radiation']) && is_numeric($orow['solar_radiation']) ? number_format((float)$orow['solar_radiation'], 1) . ' W/m²' : '--';
-                  $rowBg = ($i % 2 === 0) ? 'rgba(30, 41, 59, 0.40)' : 'rgba(15, 23, 42, 0.40)';
-                ?>
-                  <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); background-color: <?= $rowBg ?>;">
-                    <td style="padding: 10px 14px; font-family: var(--font-mono); font-size: 12px; color: #ffffff; white-space: nowrap; font-weight: 600;"><?= htmlspecialchars($oTimeStr) ?></td>
-                    <td></td><td></td><td></td><td></td>
-                    <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #fb7185; white-space: nowrap;"><?= $oUv ?></td>
-                    <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f59e0b; white-space: nowrap;"><?= $oSolar ?></td>
-                    <td></td><td></td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php else: ?>
-                <tr>
-                  <td colspan="9" style="padding: 40px; text-align: center; color: #94a3b8;">
-                    No Node 2 UV / Solar telemetry found.
-                  </td>
-                </tr>
-              <?php endif; ?>
-            </tbody>
           </table>
         </div>
       </div>
@@ -4150,7 +4040,7 @@ body.soil-backdrop-active header {
 window.INITIAL_DATA = <?= !empty($init_bulk) ? json_encode($init_bulk, JSON_HEX_TAG | JSON_HEX_AMP) : 'null' ?>;
 if (!window.INITIAL_DATA) {
     try {
-        const lsCached = localStorage.getItem('smartairnet_bulk_telemetry_n3');
+        const lsCached = localStorage.getItem('smartairnet_bulk_telemetry_n2') || localStorage.getItem('smartairnet_bulk_telemetry');
         if (lsCached) window.INITIAL_DATA = JSON.parse(lsCached);
     } catch(e) {}
 }
@@ -4542,7 +4432,7 @@ function renderComparisonChart() {
             liveDataStream = window.INITIAL_DATA.aqi_history;
             window.__liveDataStream = liveDataStream;
         } else if (typeof getLocalCache === 'function') {
-            const cached = getLocalCache('smartairnet_bulk_telemetry_n3');
+            const cached = getLocalCache('smartairnet_bulk_telemetry_n2') || getLocalCache('smartairnet_bulk_telemetry');
             if (cached && Array.isArray(cached.aqi_history) && cached.aqi_history.length > 0) {
                 liveDataStream = cached.aqi_history;
                 window.__liveDataStream = liveDataStream;
@@ -4747,7 +4637,7 @@ function renderSoilLiveTrendChart() {
         ? window.weatherHistory
         : ((window.__liveDataStream && window.__liveDataStream.length > 0) ? window.__liveDataStream : (window.INITIAL_DATA && Array.isArray(window.INITIAL_DATA.weather_history) ? window.INITIAL_DATA.weather_history : []));
     if ((!stream || stream.length === 0) && typeof getLocalCache === 'function') {
-        const cached = getLocalCache('smartairnet_bulk_telemetry_n3');
+        const cached = getLocalCache('smartairnet_bulk_telemetry_n2') || getLocalCache('smartairnet_bulk_telemetry');
         if (cached && Array.isArray(cached.weather_history) && cached.weather_history.length > 0) {
             stream = cached.weather_history;
             window.weatherHistory = stream;
@@ -4999,7 +4889,7 @@ function renderLiveTable() {
             liveDataStream = window.INITIAL_DATA.aqi_history;
             window.__liveDataStream = liveDataStream;
         } else if (typeof getLocalCache === 'function') {
-            const cached = getLocalCache('smartairnet_bulk_telemetry_n3');
+            const cached = getLocalCache('smartairnet_bulk_telemetry_n2') || getLocalCache('smartairnet_bulk_telemetry');
             if (cached && Array.isArray(cached.aqi_history) && cached.aqi_history.length > 0) {
                 liveDataStream = cached.aqi_history;
                 window.__liveDataStream = liveDataStream;
@@ -5050,7 +4940,7 @@ function renderWeatherLiveTable(hist) {
             ? window.otherWeatherHistory
             : (window.INITIAL_DATA && Array.isArray(window.INITIAL_DATA.other_weather_history) ? window.INITIAL_DATA.other_weather_history : []));
     if ((!history || history.length === 0) && typeof getLocalCache === 'function') {
-        const cached = getLocalCache('smartairnet_bulk_telemetry_n3');
+        const cached = getLocalCache('smartairnet_bulk_telemetry_n2');
         if (cached && Array.isArray(cached.other_weather_history) && cached.other_weather_history.length > 0) {
             history = cached.other_weather_history;
             window.otherWeatherHistory = history;
@@ -5132,7 +5022,7 @@ function renderSoilLiveTable(hist) {
             ? window.weatherHistory
             : (window.INITIAL_DATA && Array.isArray(window.INITIAL_DATA.weather_history) ? window.INITIAL_DATA.weather_history : []));
     if ((!history || history.length === 0) && typeof getLocalCache === 'function') {
-        const cached = getLocalCache('smartairnet_bulk_telemetry_n3');
+        const cached = getLocalCache('smartairnet_bulk_telemetry_n2') || getLocalCache('smartairnet_bulk_telemetry');
         if (cached && Array.isArray(cached.weather_history) && cached.weather_history.length > 0) {
             history = cached.weather_history;
             window.weatherHistory = history;
@@ -5288,8 +5178,16 @@ async function refreshDashboard(forceNetwork = false) {
             }, 60);
         }
         
+        const isStreamLive = (obj) => {
+            const ts = obj ? (obj.timestamp || obj.created_at) : null;
+            if (!ts) return false;
+            const ms = Date.parse(ts);
+            return !isNaN(ms) && (Date.now() - ms) <= 300000 && (Date.now() - ms) >= -600000;
+        };
         const aqiData = bulkData.aqi;
         const weatherData = bulkData.weather;
+        const liveAqiData = isStreamLive(aqiData) ? aqiData : null;
+        const liveWeatherData = isStreamLive(weatherData) ? weatherData : null;
         const weatherHistory = bulkData.weather_history;
         const historyData = bulkData.aqi_history || bulkData.history;
         let currentAQITheme = null;
@@ -5399,8 +5297,8 @@ async function refreshDashboard(forceNetwork = false) {
         }
 
         // AQI POPULATION
-        if (aqiData) {
-            const d = aqiData;
+        if (liveAqiData) {
+            const d = liveAqiData;
             const aqiValue = d.cpcb_aqi != null ? Math.round(d.cpcb_aqi) : (d.aqi_info && d.aqi_info.value ? Math.round(d.aqi_info.value) : '--');
             const theme = getAQITheme(aqiValue);
             currentAQITheme = theme;
@@ -5495,6 +5393,13 @@ async function refreshDashboard(forceNetwork = false) {
             updateCardBorderAccent('card-box-co', 'co', d.co);
             updateCardBorderAccent('card-box-no2', 'no2', d.no2);
             updateCardBorderAccent('card-box-o3', 'o3', d.o3);
+        } else {
+            ['hero-aqi-val', 'hero-pm25', 'hero-pm10', 'card-pm25', 'card-pm10', 'card-co', 'card-no2', 'card-o3'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = '--';
+            });
+            const labelEl = document.getElementById('hero-aqi-label');
+            if (labelEl) labelEl.innerText = 'Offline';
         }
         
         // WEATHER DATA POPULATION
@@ -5504,8 +5409,8 @@ async function refreshDashboard(forceNetwork = false) {
         let wRainFormatted = '-- mm';
         let wWindFormatted = '-- km/h';
 
-        if (weatherData) {
-            const w = weatherData;
+        if (liveWeatherData) {
+            const w = liveWeatherData;
             window.__liveRainGauge = (w.rain_gauge != null) ? Number(w.rain_gauge) : 0;
             wTempFormatted = formatWeatherOneDecimal(w.temperature);
             wHumFormatted = formatWeatherOneDecimal(w.humidity, '%');
@@ -5715,8 +5620,11 @@ async function refreshDashboard(forceNetwork = false) {
             ));
             let soilTimeStr = '--';
             let isSoilOffline = !hasSoilData;
-            if (w && (w.timestamp || w.created_at)) {
-                const sRawTs = w.timestamp || w.created_at;
+            const soilRefRow = (bulkData && Array.isArray(bulkData.weather_history) && bulkData.weather_history[0])
+                ? bulkData.weather_history[0]
+                : ((window.weatherHistory && window.weatherHistory[0]) ? window.weatherHistory[0] : w);
+            if (soilRefRow && (soilRefRow.timestamp || soilRefRow.created_at)) {
+                const sRawTs = soilRefRow.timestamp || soilRefRow.created_at;
                 const sDate = (typeof safeParseDate === 'function') ? safeParseDate(sRawTs) : new Date(sRawTs);
                 if (sDate && !isNaN(sDate.getTime())) {
                     const diffMins = Math.floor((Date.now() - sDate.getTime()) / 60000);
@@ -6060,36 +5968,6 @@ async function refreshDashboard(forceNetwork = false) {
         }
         if (bulkData && Array.isArray(bulkData.other_weather_history)) {
             window.otherWeatherHistory = bulkData.other_weather_history;
-            const oBody = document.getElementById('n3-other-weather-tbody');
-            if (oBody) {
-                const oHist = bulkData.other_weather_history;
-                if (oHist.length === 0) {
-                    oBody.innerHTML = '<tr><td colspan="9" style="padding: 40px; text-align: center; color: #94a3b8;">No Node 2 UV / Solar telemetry found.</td></tr>';
-                } else {
-                    oBody.innerHTML = oHist.map((orow, idx) => {
-                        const rawTs = orow.timestamp || orow.created_at || '';
-                        let oTimeStr = '--';
-                        if (rawTs) {
-                            const dObj = new Date(rawTs);
-                            if (!isNaN(dObj.getTime())) {
-                                oTimeStr = dObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-                            } else if (typeof formatStreamTimestamp === 'function') {
-                                oTimeStr = formatStreamTimestamp(orow);
-                            }
-                        }
-                        const oUv = (orow.uv_index != null && !isNaN(Number(orow.uv_index))) ? Number(orow.uv_index).toFixed(1) : '--';
-                        const oSolar = (orow.solar_radiation != null && !isNaN(Number(orow.solar_radiation))) ? `${Number(orow.solar_radiation).toFixed(1)} W/m²` : '--';
-                        const rowBg = (idx % 2 === 0) ? 'rgba(30, 41, 59, 0.40)' : 'rgba(15, 23, 42, 0.40)';
-                        return `<tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); background-color: ${rowBg};">
-                            <td style="padding: 10px 14px; font-family: var(--font-mono); font-size: 12px; color: #ffffff; white-space: nowrap; font-weight: 600;">${oTimeStr}</td>
-                            <td></td><td></td><td></td><td></td>
-                            <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #fb7185; white-space: nowrap;">${oUv}</td>
-                            <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f59e0b; white-space: nowrap;">${oSolar}</td>
-                            <td></td><td></td>
-                        </tr>`;
-                    }).join('');
-                }
-            }
         }
         if (typeof window.updateVisibilityCardUI === 'function') {
             window.updateVisibilityCardUI(aqiData, weatherData, bulkData, true);
@@ -6258,7 +6136,7 @@ async function refreshDashboard(forceNetwork = false) {
                 heroDotHalo.style.backgroundColor = 'rgba(148, 163, 184, 0.20)';
                 heroDotHalo.style.color = '#94a3b8';
             }
-            if (heroStreamText) heroStreamText.innerText = 'Cached AQI';
+            if (heroStreamText) heroStreamText.innerText = 'AQI Offline';
         } else {
             if (statusDotContainer) {
                 statusDotContainer.classList.remove('status-dot-offline');
@@ -6322,36 +6200,6 @@ async function refreshDashboard(forceNetwork = false) {
         }
         if (bulkData && Array.isArray(bulkData.other_weather_history)) {
             window.otherWeatherHistory = bulkData.other_weather_history;
-            const oBody = document.getElementById('n3-other-weather-tbody');
-            if (oBody) {
-                const oHist = bulkData.other_weather_history;
-                if (oHist.length === 0) {
-                    oBody.innerHTML = '<tr><td colspan="9" style="padding: 40px; text-align: center; color: #94a3b8;">No Node 2 UV / Solar telemetry found.</td></tr>';
-                } else {
-                    oBody.innerHTML = oHist.map((orow, idx) => {
-                        const rawTs = orow.timestamp || orow.created_at || '';
-                        let oTimeStr = '--';
-                        if (rawTs) {
-                            const dObj = new Date(rawTs);
-                            if (!isNaN(dObj.getTime())) {
-                                oTimeStr = dObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-                            } else if (typeof formatStreamTimestamp === 'function') {
-                                oTimeStr = formatStreamTimestamp(orow);
-                            }
-                        }
-                        const oUv = (orow.uv_index != null && !isNaN(Number(orow.uv_index))) ? Number(orow.uv_index).toFixed(1) : '--';
-                        const oSolar = (orow.solar_radiation != null && !isNaN(Number(orow.solar_radiation))) ? `${Number(orow.solar_radiation).toFixed(1)} W/m²` : '--';
-                        const rowBg = (idx % 2 === 0) ? 'rgba(30, 41, 59, 0.40)' : 'rgba(15, 23, 42, 0.40)';
-                        return `<tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); background-color: ${rowBg};">
-                            <td style="padding: 10px 14px; font-family: var(--font-mono); font-size: 12px; color: #ffffff; white-space: nowrap; font-weight: 600;">${oTimeStr}</td>
-                            <td></td><td></td><td></td><td></td>
-                            <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #fb7185; white-space: nowrap;">${oUv}</td>
-                            <td style="padding: 10px 14px; font-family: var(--font-mono); font-weight: 600; color: #f59e0b; white-space: nowrap;">${oSolar}</td>
-                            <td></td><td></td>
-                        </tr>`;
-                    }).join('');
-                }
-            }
         }
         try {
             if (typeof renderComparisonChart === 'function') renderComparisonChart();

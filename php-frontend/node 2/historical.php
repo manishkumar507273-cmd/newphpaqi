@@ -3024,7 +3024,8 @@ async function submitDatasetRequest(e) {
             scope: scopeDescription,
             target_date: targetDate,
             telemetry_type: currentSubTab,
-            node: '2'
+            node: '<?= htmlspecialchars($active_node_id, ENT_QUOTES, "UTF-8") ?>',
+            include_uv_pressure_solar: (currentSubTab === 'weather')
         };
         
         const response = await fetch('api/submit_request.php', {
@@ -3057,7 +3058,7 @@ async function submitDatasetRequest(e) {
                 scope: formData.scope,
                 target_date: targetDate,
                 telemetry_type: currentSubTab,
-                node: '2',
+                node: '<?= htmlspecialchars($active_node_id, ENT_QUOTES, "UTF-8") ?>',
                 status: 'pending',
                 created_at: new Date().toISOString()
             };

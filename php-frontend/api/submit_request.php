@@ -1,7 +1,10 @@
 <?php
 date_default_timezone_set('Asia/Kolkata');
 header('Content-Type: application/json');
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once __DIR__ . '/../config/nodes.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -114,10 +117,18 @@ if (file_exists($requests_file)) {
     $requests = json_decode(file_get_contents($requests_file), true) ?: [];
 }
 
-$req_node = trim((string)($input['node'] ?? (stripos($input['scope'] ?? '', 'Node 2') !== false ? '2' : '1'))) ?: '1';
+$req_node_raw = trim((string)($input['node'] ?? ''));
+if ($req_node_raw === '') {
+    $scopeStr = (string)($input['scope'] ?? '');
+    if (stripos($scopeStr, 'Node 4') !== false) $req_node_raw = '4';
+    elseif (stripos($scopeStr, 'Node 3') !== false) $req_node_raw = '3';
+    elseif (stripos($scopeStr, 'Node 2') !== false) $req_node_raw = '2';
+    else $req_node_raw = '1';
+}
+$req_node = in_array($req_node_raw, ['1', '2', '3', '4'], true) ? $req_node_raw : '1';
 $telemetry_type = strtolower(trim((string)($input['telemetry_type'] ?? 'aqi')));
 $target_date = trim((string)($input['target_date'] ?? date('Y-m-d', strtotime('-1 day'))));
-$include_uv_pressure_solar = !empty($input['include_uv_pressure_solar']) || ($req_node === '1' && $telemetry_type === 'weather');
+$include_uv_pressure_solar = !empty($input['include_uv_pressure_solar']) || ($telemetry_type === 'weather');
 
 // ─────────────────────────────────────────────────────────────
 // Environment Variable Resolver for submit_request.php
@@ -142,9 +153,9 @@ $get_env_val = function($key, $default = '') {
 };
 
 /**
- * Compile Node 1 Weather + Node 2 UV Index, Pressure & Solar Radiation CSV for requested date.
+ * Compile Weather + Node 2 UV Index & Solar Radiation (+ Pressure & Visibility) CSV for any node.
  */
-function buildMergedNode1WeatherCsv(string $targetDate, callable $get_env_fn): string {
+function buildMergedWeatherCsv(string $nodeId, string $targetDate, callable $get_env_fn): string {
     $fetchMulti = function(array $specs): array {
         $mh = @curl_multi_init();
         $handles = [];
@@ -204,15 +215,56 @@ function buildMergedNode1WeatherCsv(string $targetDate, callable $get_env_fn): s
     $n2Url = rtrim($get_env_fn('SUPABASE_URL_NODE2', '') ?: ($get_env_fn('VITE_SUPABASE_URL_NODE2', '') ?: 'https://nahabhzcaeppbteuxogg.supabase.co'), '/');
     $n2Key = $get_env_fn('SUPABASE_KEY_NODE2', '') ?: ($get_env_fn('SUPABASE_ANON_KEY_NODE2', '') ?: ($get_env_fn('VITE_SUPABASE_ANON_KEY_NODE2', '') ?: 'sb_publishable_RXM8H-D8m6qWz2Yy2xA6VQ_TjxxY3bJ'));
 
-    if (empty($n1Url) || empty($n1Key)) return '';
+    $nodeConfigs = function_exists('smartairnet_get_nodes') ? smartairnet_get_nodes() : [];
+    $nodeCfg = $nodeConfigs[$nodeId] ?? [];
+
+    if ($nodeId === '1') {
+        $nodeUrl = $n1Url;
+        $nodeKey = $n1Key;
+        $wTbl    = $get_env_fn('TABLE_WEATHER_HISTORICAL', 'WEATHER_NODE1') ?: 'WEATHER_NODE1';
+        $wTsCol  = 'timestamp_hour';
+        $visTbl  = $get_env_fn('TABLE_VISIBILITY_HISTORICAL', 'VISIBILITY_NODE1') ?: 'VISIBILITY_NODE1';
+        $visTsCol = 'timestamp_hour';
+        $aqiTbl  = $get_env_fn('TABLE_AQI_HISTORICAL', 'AQI_NODE1') ?: 'AQI_NODE1';
+        $aqiTsCol = 'timestamp_hour';
+    } elseif ($nodeId === '2') {
+        $nodeUrl = $n2Url;
+        $nodeKey = $n2Key;
+        $wTbl    = 'WEATHER_NODE2';
+        $wTsCol  = 'timestamp';
+        $visTbl  = $get_env_fn('TABLE_VISIBILITY_HISTORICAL_NODE2', 'VISIBILITY_NODE2') ?: 'VISIBILITY_NODE2';
+        $visTsCol = 'timestamp';
+        $aqiTbl  = $get_env_fn('TABLE_AQI_HISTORICAL_NODE2', 'AQI_NODE2') ?: 'AQI_NODE2';
+        $aqiTsCol = 'timestamp';
+    } else {
+        $sfx     = ($nodeId === '4') ? 'NODE4' : 'NODE3';
+        $nodeUrl = rtrim($get_env_fn("SUPABASE_URL_{$sfx}", '') ?: ($get_env_fn("VITE_SUPABASE_URL_{$sfx}", '') ?: ($nodeCfg['supabase']['url'] ?? '')), '/');
+        $nodeKey = $get_env_fn("SUPABASE_KEY_{$sfx}", '') ?: ($get_env_fn("SUPABASE_ANON_KEY_{$sfx}", '') ?: ($get_env_fn("VITE_SUPABASE_ANON_KEY_{$sfx}", '') ?: ($nodeCfg['supabase']['anon_key'] ?? '')));
+        $wTbl    = $get_env_fn("TABLE_OTHER_WEATHER_HISTORICAL_{$sfx}", '') ?: ($nodeCfg['tables']['other_weather_historical'] ?? "WEATHER_{$sfx}");
+        $wTsCol  = 'timestamp';
+        $visTbl  = $get_env_fn("TABLE_VISIBILITY_HISTORICAL_{$sfx}", '') ?: ($nodeCfg['tables']['visibility_historical'] ?? "VISIBILITY_{$sfx}");
+        $visTsCol = 'timestamp';
+        $aqiTbl  = $get_env_fn("TABLE_AQI_HISTORICAL_{$sfx}", '') ?: ($nodeCfg['tables']['aqi_historical'] ?? "AQI_{$sfx}");
+        $aqiTsCol = 'timestamp';
+    }
+
+    if (empty($nodeUrl) || empty($nodeKey)) return '';
 
     $startDate = date('Y-m-d', strtotime($targetDate . ' -1 day'));
     $endDate   = date('Y-m-d', strtotime($targetDate . ' +2 days'));
 
     $fetched = $fetchMulti([
-        'n1' => [
-            'url' => "{$n1Url}/rest/v1/WEATHER_NODE1?order=timestamp_hour.desc&limit=150&timestamp_hour=gte.{$startDate}T00:00:00&timestamp_hour=lt.{$endDate}T00:00:00",
-            'key' => $n1Key,
+        'wMain' => [
+            'url' => "{$nodeUrl}/rest/v1/{$wTbl}?select=*&order={$wTsCol}.desc&limit=150&{$wTsCol}=gte.{$startDate}T00:00:00&{$wTsCol}=lt.{$endDate}T00:00:00",
+            'key' => $nodeKey,
+        ],
+        'nVis' => [
+            'url' => "{$nodeUrl}/rest/v1/{$visTbl}?select=*&order={$visTsCol}.desc&limit=150&{$visTsCol}=gte.{$startDate}T00:00:00&{$visTsCol}=lt.{$endDate}T00:00:00",
+            'key' => $nodeKey,
+        ],
+        'nAqi' => [
+            'url' => "{$nodeUrl}/rest/v1/{$aqiTbl}?select=*&order={$aqiTsCol}.desc&limit=150&{$aqiTsCol}=gte.{$startDate}T00:00:00&{$aqiTsCol}=lt.{$endDate}T00:00:00",
+            'key' => $nodeKey,
         ],
         'n2Hist' => [
             'url' => "{$n2Url}/rest/v1/WEATHER_NODE2?select=*&order=timestamp.desc&limit=200&timestamp=gte.{$startDate}T00:00:00&timestamp=lt.{$endDate}T00:00:00",
@@ -224,8 +276,31 @@ function buildMergedNode1WeatherCsv(string $targetDate, callable $get_env_fn): s
         ],
     ]);
 
-    $n1Rows = $fetched['n1'] ?? [];
+    $n1Rows = $fetched['wMain'] ?? [];
+    if (empty($n1Rows) && $nodeId !== '1') {
+        $n1Rows = $fetched['nAqi'] ?? [];
+    }
     if (empty($n1Rows)) return '';
+
+    $visByHour = [];
+    foreach (($fetched['nVis'] ?? []) as $vr) {
+        if (!is_array($vr)) continue;
+        $dt = $toIst($vr['timestamp_hour'] ?? $vr['timestamp'] ?? $vr['created_at'] ?? '');
+        if (!$dt) continue;
+        $hrKey = $dt->format('Y-m-d H');
+        if (!isset($visByHour[$hrKey]) && isset($vr['visibility_km']) && $vr['visibility_km'] !== '' && $vr['visibility_km'] !== null) {
+            $visByHour[$hrKey] = (float)$vr['visibility_km'];
+        }
+    }
+
+    $aqiByHour = [];
+    foreach (($fetched['nAqi'] ?? []) as $ar) {
+        if (!is_array($ar)) continue;
+        $dt = $toIst($ar['timestamp_hour'] ?? $ar['timestamp'] ?? $ar['created_at'] ?? '');
+        if (!$dt) continue;
+        $hrKey = $dt->format('Y-m-d H');
+        if (!isset($aqiByHour[$hrKey])) $aqiByHour[$hrKey] = $ar;
+    }
 
     $n2Hist = $fetched['n2Hist'] ?? [];
     $n2Live = $fetched['n2Live'] ?? [];
@@ -265,20 +340,33 @@ function buildMergedNode1WeatherCsv(string $targetDate, callable $get_env_fn): s
     ksort($hourlyRows);
     $hourlyRows = array_slice($hourlyRows, 0, 24, true);
 
-    $csv = "Date,Time,Temperature (deg C),Humidity (%),Pressure (mb),UV Index,Solar Radiation (W/m2),Wind Speed (km/h),Wind Gust (km/h),Wind Direction,Rain Gauge (mm)\n";
+    $csv = "Date,Time,Temperature (deg C),Humidity (%),Pressure (mb),UV Index,Solar Radiation (W/m2),Wind Speed (km/h),Wind Gust (km/h),Wind Direction,Rain Gauge (mm),Visibility (km)\n";
     foreach ($hourlyRows as $hrKey => $entry) {
         $dt = $entry['dt'];
         $row = $entry['row'];
         $dateStr = $dt->format('d/m/Y');
         $timeStr = $dt->format('h:i A');
         $ex = isset($extraByHour[$hrKey]) ? $extraByHour[$hrKey] : ['pressure' => null, 'uv_index' => null, 'solar_radiation' => null];
+        $ar = $aqiByHour[$hrKey] ?? [];
 
-        $rawPress = $row['pressure'] ?? ($row['barometric_pressure'] ?? $ex['pressure']);
-        $rawUv    = $row['uv_index'] ?? ($row['uv_radiation'] ?? ($row['uv'] ?? $ex['uv_index']));
-        $rawSolar = $row['solar_radiation'] ?? ($row['solar'] ?? ($row['radiation'] ?? $ex['solar_radiation']));
+        $rawTemp  = $row['temperature'] ?? ($ar['temperature'] ?? null);
+        $rawHum   = $row['humidity'] ?? ($ar['humidity'] ?? null);
+        $rawPress = $row['pressure'] ?? ($row['barometric_pressure'] ?? ($nodeId === '1' ? $ex['pressure'] : null));
+        $rawUv    = $ex['uv_index'] ?? ($row['uv_index'] ?? ($row['uv_radiation'] ?? ($row['uv'] ?? null)));
+        $rawSolar = $ex['solar_radiation'] ?? ($row['solar_radiation'] ?? ($row['solar'] ?? ($row['radiation'] ?? null)));
 
-        $temp  = (isset($row['temperature']) && $row['temperature'] !== '') ? number_format((float)$row['temperature'], 1, '.', '') : '--';
-        $hum   = (isset($row['humidity']) && $row['humidity'] !== '')       ? number_format((float)$row['humidity'], 1, '.', '') : '--';
+        $rawVis = $row['visibility_km'] ?? ($visByHour[$hrKey] ?? null);
+        if (($rawVis === null || $rawVis === '') && function_exists('smartairnet_calc_visibility_km')) {
+            $pm25 = $ar['pm2_5'] ?? ($ar['pm25'] ?? null);
+            $pm10 = $ar['pm10'] ?? null;
+            $no2  = $ar['no2'] ?? null;
+            $rnV  = $row['rain_gauge'] ?? null;
+            $wndV = $row['wind_speed'] ?? null;
+            $rawVis = smartairnet_calc_visibility_km($pm25, $pm10, $rawHum, $no2, $rawPress, $rawTemp, $rnV, $wndV);
+        }
+
+        $temp  = ($rawTemp !== null && $rawTemp !== '')   ? number_format((float)$rawTemp, 1, '.', '') : '--';
+        $hum   = ($rawHum !== null && $rawHum !== '')     ? number_format((float)$rawHum, 1, '.', '') : '--';
         $press = ($rawPress !== null && $rawPress !== '') ? number_format((float)$rawPress, 1, '.', '') : '--';
         $uv    = ($rawUv !== null && $rawUv !== '')       ? number_format((float)$rawUv, 1, '.', '') : '--';
         $solar = ($rawSolar !== null && $rawSolar !== '') ? number_format((float)$rawSolar, 1, '.', '') : '--';
@@ -286,14 +374,15 @@ function buildMergedNode1WeatherCsv(string $targetDate, callable $get_env_fn): s
         $gust  = (isset($row['wind_gust']) && $row['wind_gust'] !== '')     ? number_format((float)$row['wind_gust'], 2, '.', '') : '0.00';
         $dir   = (isset($row['wind_direction']) && $row['wind_direction'] !== '') ? $row['wind_direction'] : '--';
         $rain  = (isset($row['rain_gauge']) && $row['rain_gauge'] !== '')   ? number_format((float)$row['rain_gauge'], 2, '.', '') : '0.00';
+        $vis   = ($rawVis !== null && $rawVis !== '' && is_numeric($rawVis)) ? number_format((float)$rawVis, 1, '.', '') : '--';
 
-        $csv .= "{$dateStr},{$timeStr},{$temp},{$hum},{$press},{$uv},{$solar},{$wind},{$gust},\"{$dir}\",{$rain}\n";
+        $csv .= "{$dateStr},{$timeStr},{$temp},{$hum},{$press},{$uv},{$solar},{$wind},{$gust},\"{$dir}\",{$rain},{$vis}\n";
     }
     return $csv;
 }
 
-$dataset_csv = ($telemetry_type === 'weather' && $req_node === '1')
-    ? buildMergedNode1WeatherCsv($target_date, $get_env_val)
+$dataset_csv = ($telemetry_type === 'weather')
+    ? buildMergedWeatherCsv($req_node, $target_date, $get_env_val)
     : '';
 
 $new_request = [
